@@ -46,13 +46,11 @@ This folder is a Cloudflare Worker with static assets (`wrangler.toml`, `worker/
 2. In Cloudflare, open **Workers & Pages → Create application → From Git repository** and select the repository.
    - Build command: `npm run build`
    - Deploy command: `npx wrangler deploy`
-3. In the Worker, open **Settings → Bindings → Add → KV namespace**.
-   - Variable name: `REMINDER_KV`
-   - KV namespace: create one (for example `ai-reminder`) and select it.
+3. Create a KV namespace named `ai-reminder` (**Storage & databases → Workers KV → Create a KV namespace**) and put its ID in `wrangler.toml` under `[[kv_namespaces]]` with binding `REMINDER_KV`. (Or add the same binding in the Worker under **Settings → Bindings**.)
    - Save and deploy again (or push a commit).
 4. The app is live at `https://aireminder.<your-subdomain>.workers.dev`.
 
-The Worker serves the built app from `dist/` and handles `/api/settings` and `/api/ai` with the code in `functions/api/`. The KV binding is set in the dashboard, not in `wrangler.toml`.
+The Worker serves the built app from `dist/` and handles `/api/settings` and `/api/ai` with the code in `functions/api/`.
 
 The app has a web manifest and a service worker, so users can install it on the home screen ("Add to Home screen" / "Install app").
 

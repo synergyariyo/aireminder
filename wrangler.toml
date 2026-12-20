@@ -10,6 +10,7 @@ binding = "ASSETS"
 not_found_handling = "single-page-application"
 run_worker_first = ["/api/*"]
 
-# KV binding REMINDER_KV is set in the Cloudflare dashboard
-# (Worker aireminder -> Settings -> Bindings -> KV namespace).
-# Do not add it here, or the dashboard binding is replaced on deploy.
+# KV namespace for saved AI connections (sync codes). Namespace name: ai-reminder.
+[[kv_namespaces]]
+binding = "REMINDER_KV"
+id = "6009e4bc96804a4e877d6f16dc438bec"
