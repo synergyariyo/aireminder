@@ -66,6 +66,7 @@ export function cleanSettings(input) {
     timezone: str(s.timezone, 60),
     speakReplies: s.speakReplies !== false,
     voiceURI: str(s.voiceURI, 200),
+    theme: s.theme === 'dark' || s.theme === 'light' ? s.theme : 'system',
     updatedAt: Date.now(),
   };
 }

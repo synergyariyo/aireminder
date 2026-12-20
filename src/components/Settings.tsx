@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, ChevronLeft, Download, KeyRound, LogOut, RotateCcw, Upload, User, Volume2 } from 'lucide-react';
+import { Bell, ChevronLeft, Download, KeyRound, LogOut, Monitor, Moon, RotateCcw, Sun, Upload, User, Volume2 } from 'lucide-react';
 import { useStore } from '../store';
 import { saveCloudSettings } from '../lib/cloud';
 import { getVoices, speak } from '../lib/speech';
@@ -54,6 +54,13 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  updateSettings({ model });
  void saveCloudSettings({ model }).catch(() => undefined);
  notify(model === 'reminder-pro' ? 'Reminder Pro is on.' : 'Reminder 1.0 is on. It is fast and free.');
+ };
+
+ /** Theme choice. Saved in Cloudflare with the other settings, never in the browser. */
+ const chooseTheme = (theme: 'light' | 'dark' | 'system') => {
+ updateSettings({ theme });
+ void saveCloudSettings({ theme }).catch(() => undefined);
+ notify(theme === 'system' ? 'Theme follows your phone or computer.' : `${theme === 'dark' ? 'Dark' : 'Light'} mode is on.`);
  };
 
  /** Connect your own API key. It is stored in Cloudflare only, never in this browser. */
@@ -224,6 +231,29 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  </div>
  </div>
  )}
+ </div>
+ </section>
+
+ <section className="card set-card">
+ <div className="set-head">
+ <span className="set-icon">
+ <Moon size={18} />
+ </span>
+ <div>
+ <h3>Appearance</h3>
+ <p className="muted">Light mode, dark mode, or follow your phone. Saved in Cloudflare.</p>
+ </div>
+ </div>
+ <div className="seg" role="group" aria-label="Theme">
+ <button type="button" className={s.theme === 'light' ? 'active' : ''} onClick={() => chooseTheme('light')}>
+ <Sun size={15} /> Light
+ </button>
+ <button type="button" className={s.theme === 'dark' ? 'active' : ''} onClick={() => chooseTheme('dark')}>
+ <Moon size={15} /> Dark
+ </button>
+ <button type="button" className={s.theme === 'system' ? 'active' : ''} onClick={() => chooseTheme('system')}>
+ <Monitor size={15} /> Auto
+ </button>
  </div>
  </section>
 

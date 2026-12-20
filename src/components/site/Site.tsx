@@ -1,10 +1,32 @@
 import { useState, type FormEvent } from 'react';
-import { ArrowRight, Bell, Check, ChevronLeft, Sparkles, Target, Zap } from 'lucide-react';
+import { ArrowRight, Bell, Check, ChevronLeft, Moon, Sparkles, Sun, Target, Zap } from 'lucide-react';
 import { useStore } from '../../store';
+import { saveCloudSettings } from '../../lib/cloud';
 
 import type { SiteRoute } from '../../types';
 
 /* ---------------- Shared shell ---------------- */
+
+/** Quick light/dark switch for visitors. Signed-in users pick the theme in Settings. */
+function ThemeQuickToggle() {
+ const { state, user, updateSettings } = useStore();
+ const dark =
+ state.settings.theme === 'dark' ||
+ (state.settings.theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+ const next = dark ? 'light' : 'dark';
+ return (
+ <button
+ className="icon-btn"
+ title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+ onClick={() => {
+ updateSettings({ theme: next });
+ if (user) void saveCloudSettings({ theme: next }).catch(() => undefined);
+ }}
+ >
+ {dark ? <Sun size={16} /> : <Moon size={16} />}
+ </button>
+ );
+}
 
 export function SiteShell({ route, go, children }: { route: SiteRoute; go: (r: SiteRoute) => void; children: React.ReactNode }) {
  return (
@@ -21,6 +43,7 @@ export function SiteShell({ route, go, children }: { route: SiteRoute; go: (r: S
  <button className={route === 'trial' ? 'active' : ''} onClick={() => go('trial')}>Free Trial</button>
  </nav>
  <div className="site-actions">
+ <ThemeQuickToggle />
  <button className="btn btn-ghost" onClick={() => go('login')}>Sign in</button>
  <button className="btn btn-primary" onClick={() => go('signup')}>Sign up free</button>
  </div>

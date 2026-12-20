@@ -38,6 +38,7 @@ const DEFAULT_SETTINGS: Settings = {
  hasKey: false,
  ownKey: false,
  plan: 'free',
+ theme: 'system',
 };
 
 function emptyState(settings: Settings = DEFAULT_SETTINGS): AppState {
@@ -271,7 +272,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  return () => window.clearTimeout(pushTimer.current);
  }, [state.goals, state.checkins, state.docs, state.messages, state.lastBriefing, state.settings.cloud, pushCloudData]);
 
-  const notify = useCallback((msg: string) => {
+  // Apply the chosen theme to the page. 'system' follows the phone/desktop setting.
+ useEffect(() => {
+ const applyTheme = () => {
+ const pref = stateRef.current.settings.theme;
+ const dark = pref === 'dark' || (pref === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+ document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+ };
+ applyTheme();
+ const mq = window.matchMedia('(prefers-color-scheme: dark)');
+ mq.addEventListener('change', applyTheme);
+ return () => mq.removeEventListener('change', applyTheme);
+ }, [state.settings.theme]);
+
+ const notify = useCallback((msg: string) => {
     setToast(msg);
     window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), 3200);

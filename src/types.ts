@@ -71,6 +71,8 @@ export interface Settings {
  ownKey: boolean;
  /** 'free' = Reminder 1.0, 'pro' = Reminder Pro. */
  plan: 'free' | 'pro';
+ /** 'light' | 'dark' | 'system'. Saved in Cloudflare with the other settings. */
+ theme: 'light' | 'dark' | 'system';
 }
 
 export interface AppState {

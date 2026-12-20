@@ -27,15 +27,23 @@ async function readError(res: Response): Promise<string> {
 }
 
 async function callRaw(method: 'GET' | 'PUT' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<Response> {
- try {
- return await fetch(`${API}${path}`, {
+ const send = () =>
+ fetch(`${API}${path}`, {
  method,
  credentials: 'include',
  headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
  body: body !== undefined ? JSON.stringify(body) : undefined,
  });
+ try {
+ return await send();
  } catch {
- throw new CloudError('Cloudflare is not reachable. Check your internet connection.');
+ // One quick retry: phones often drop the first request after waking up or switching apps.
+ try {
+ await new Promise((r) => setTimeout(r, 700));
+ return await send();
+ } catch {
+ throw new CloudError('Cloudflare is not reachable. Check your internet connection and try again.');
+ }
  }
 }
 
@@ -119,6 +127,7 @@ function cloudSettings(pub: any): Settings {
  hasKey: !!pub?.hasKey,
  ownKey: !!pub?.apiBaseUrl && !!pub?.hasKey,
  plan: pub?.plan === 'pro' ? 'pro' : 'free',
+ theme: pub?.theme === 'dark' || pub?.theme === 'light' ? pub.theme : 'system',
  };
 }
 
@@ -133,6 +142,7 @@ export async function saveCloudSettings(draft: Partial<Settings>): Promise<Setti
  timezone: draft.timezone ?? '',
  speakReplies: draft.speakReplies !== false,
  voiceURI: draft.voiceURI ?? '',
+ theme: draft.theme ?? 'system',
  });
  const pub = await res.json().catch(() => null);
  return cloudSettings(pub);
