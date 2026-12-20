@@ -7,6 +7,8 @@ import { onRequestPost as postAi } from '../functions/api/ai.js';
 import { onRequestGet as getData, onRequestPut as putData } from '../functions/api/data.js';
 import { onRequestPost as postRead } from '../functions/api/read.js';
 import { onRequestPost as postTranscribe } from '../functions/api/transcribe.js';
+import { onRequestPost as postAuth, onRequestDelete as deleteAuth, onRequestGet as getMe } from '../functions/api/auth.js';
+import { onRequestGet as getAdmin, onRequestPost as postAdmin } from '../functions/api/admin.js';
 
 export default {
   async fetch(request, env) {
@@ -29,6 +31,20 @@ export default {
  }
  if (path === '/api/read') {
  if (request.method === 'POST') return postRead({ request, env });
+ return json({ error: 'Method not allowed.' }, 405);
+ }
+ if (path === '/api/auth') {
+ if (request.method === 'POST') return postAuth({ request, env });
+ if (request.method === 'DELETE') return deleteAuth({ request, env });
+ return json({ error: 'Method not allowed.' }, 405);
+ }
+ if (path === '/api/auth/me') {
+ if (request.method === 'GET') return getMe({ request, env });
+ return json({ error: 'Method not allowed.' }, 405);
+ }
+ if (path === '/api/admin') {
+ if (request.method === 'GET') return getAdmin({ request, env });
+ if (request.method === 'POST') return postAdmin({ request, env });
  return json({ error: 'Method not allowed.' }, 405);
  }
  if (path === '/api/transcribe') {
