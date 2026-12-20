@@ -117,9 +117,8 @@ export function Chat() {
   recorderRef.current?.stop();
   return;
   }
-  const code = state.settings.syncCode;
-  if (!code) {
-  notify('Voice notes need the connection saved in Cloudflare. Open Settings and tap “Save in Cloudflare”.');
+  if (!state.settings.cloud) {
+  notify('Sign in first. Voice notes are transcribed in Cloudflare.');
   return;
   }
   if (typeof MediaRecorder === 'undefined') {
@@ -144,7 +143,7 @@ export function Chat() {
   void (async () => {
   try {
   notify('Transcribing your voice note…');
-  const text = await cloudTranscribe(code, blob);
+  const text = await cloudTranscribe(blob);
   await sendMessage(text);
   } catch (err) {
   notify(err instanceof Error ? err.message : 'The voice note could not be transcribed.');

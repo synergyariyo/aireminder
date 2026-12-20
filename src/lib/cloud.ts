@@ -5,95 +5,149 @@ const API = (((import.meta.env.VITE_API_BASE as string | undefined) || '/api').t
 
 export class CloudError extends Error {}
 
-const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-
-/** Create a private sync code. It is the only key to your settings in Cloudflare. */
-export function newSyncCode(): string {
-  const bytes = new Uint8Array(18);
-  crypto.getRandomValues(bytes);
-  let raw = '';
-  for (const b of bytes) raw += CODE_ALPHABET[b % CODE_ALPHABET.length];
-  return raw.replace(/(.{6})(?=.)/g, '$1-');
+export interface AccountUser {
+ email: string;
+ name: string;
+ role: 'admin' | 'user';
+ plan: 'free' | 'pro';
+ hasOwnKey: boolean;
+ createdAt: number;
+ lastLogin: number;
 }
 
 async function readError(res: Response): Promise<string> {
-  try {
-    const j = await res.json();
-    const msg = typeof j?.error === 'string' ? j.error : j?.error?.message || j?.message || '';
-    if (msg) return String(msg);
-  } catch {
-    /* not JSON */
-  }
-  return '';
+ try {
+ const j = await res.json();
+ const msg = typeof j?.error === 'string' ? j.error : j?.error?.message || j?.message || '';
+ if (msg) return String(msg);
+ } catch {
+ /* not JSON */
+ }
+ return '';
 }
 
-async function callRaw(method: 'GET' | 'PUT' | 'POST', path: string, code: string, body?: unknown): Promise<Response> {
-  try {
-    return await fetch(`${API}${path}?code=${encodeURIComponent(code)}`, {
-      method,
-      headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    });
-  } catch {
-    throw new CloudError('Cloudflare is not reachable. Check your internet connection.');
-  }
+async function callRaw(method: 'GET' | 'PUT' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<Response> {
+ try {
+ return await fetch(`${API}${path}`, {
+ method,
+ credentials: 'include',
+ headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+ body: body !== undefined ? JSON.stringify(body) : undefined,
+ });
+ } catch {
+ throw new CloudError('Cloudflare is not reachable. Check your internet connection.');
+ }
 }
 
-async function call(method: 'GET' | 'PUT' | 'POST', path: string, code: string, body?: unknown): Promise<Response> {
-  const res = await callRaw(method, path, code, body);
-  if (!res.ok) {
-    let msg = await readError(res);
-    if (!msg && (res.status === 404 || res.status === 503)) msg = 'Cloudflare storage is not set up on this site yet.';
-    if (!msg) msg = `Cloudflare answered with status ${res.status}.`;
-    throw new CloudError(msg);
-  }
-  return res;
+async function call(method: 'GET' | 'PUT' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<Response> {
+ const res = await callRaw(method, path, body);
+ if (!res.ok) {
+ let msg = await readError(res);
+ if (!msg && (res.status === 404 || res.status === 503)) msg = 'Cloudflare storage is not set up on this site yet.';
+ if (!msg) msg = `Cloudflare answered with status ${res.status}.`;
+ throw new CloudError(msg);
+ }
+ return res;
 }
 
-/** `onboarded` is not stored in Cloudflare; callers keep the local value. */
-function cloudSettings(pub: any, code: string): Settings {
-  return {
-    name: typeof pub?.name === 'string' ? pub.name : '',
-    apiBaseUrl: typeof pub?.apiBaseUrl === 'string' ? pub.apiBaseUrl : '',
-    apiKey: '',
-    model: typeof pub?.model === 'string' ? pub.model : '',
-    briefingTime: typeof pub?.briefingTime === 'string' ? pub.briefingTime : '07:00',
-    timezone: typeof pub?.timezone === 'string' ? pub.timezone : '',
-    speakReplies: pub?.speakReplies !== false,
-    voiceURI: typeof pub?.voiceURI === 'string' ? pub.voiceURI : '',
-    onboarded: false,
-    syncCode: code,
-    cloud: true,
-    hasKey: !!pub?.hasKey,
-  };
+/* ---------------- Accounts ---------------- */
+
+export async function signup(email: string, password: string, name: string): Promise<AccountUser> {
+ const res = await call('POST', '/auth', { mode: 'signup', email, password, name });
+ const j: any = await res.json().catch(() => null);
+ return j?.user as AccountUser;
+}
+
+export async function login(email: string, password: string): Promise<AccountUser> {
+ const res = await call('POST', '/auth', { mode: 'login', email, password });
+ const j: any = await res.json().catch(() => null);
+ return j?.user as AccountUser;
+}
+
+export async function logout(): Promise<void> {
+ await callRaw('DELETE', '/auth').catch(() => undefined);
+}
+
+/** Returns the signed-in user, or null when nobody is signed in. */
+export async function getMe(): Promise<AccountUser | null> {
+ try {
+ const res = await callRaw('GET', '/auth/me');
+ if (!res.ok) return null;
+ const j: any = await res.json().catch(() => null);
+ return (j?.user as AccountUser) || null;
+ } catch {
+ return null;
+ }
+}
+
+/* ---------------- Admin ---------------- */
+
+export interface AdminUserRow {
+ email: string;
+ name: string;
+ role: 'admin' | 'user';
+ plan: 'free' | 'pro';
+ hasOwnKey: boolean;
+ createdAt: number;
+ lastLogin: number;
+}
+
+export async function adminList(): Promise<{ users: AdminUserRow[]; shared: { apiBaseUrl: string; hasKey: boolean; model: string; proModel: string } | null }> {
+ const res = await call('GET', '/admin');
+ const j: any = await res.json().catch(() => null);
+ return { users: Array.isArray(j?.users) ? j.users : [], shared: j?.shared || null };
+}
+
+export async function adminAction(body: Record<string, any>): Promise<void> {
+ await call('POST', '/admin', body);
+}
+
+/* ---------------- Settings ---------------- */
+
+function cloudSettings(pub: any): Settings {
+ return {
+ name: typeof pub?.name === 'string' ? pub.name : '',
+ apiBaseUrl: typeof pub?.apiBaseUrl === 'string' ? pub.apiBaseUrl : '',
+ apiKey: '',
+ model: typeof pub?.model === 'string' ? pub.model : 'reminder-1.0',
+ briefingTime: typeof pub?.briefingTime === 'string' ? pub.briefingTime : '07:00',
+ timezone: typeof pub?.timezone === 'string' ? pub.timezone : '',
+ speakReplies: pub?.speakReplies !== false,
+ voiceURI: typeof pub?.voiceURI === 'string' ? pub.voiceURI : '',
+ onboarded: false,
+ cloud: true,
+ hasKey: !!pub?.hasKey,
+ ownKey: !!pub?.apiBaseUrl && !!pub?.hasKey,
+ plan: pub?.plan === 'pro' ? 'pro' : 'free',
+ };
 }
 
 /** Save the connection in Cloudflare KV. An empty apiKey keeps the key that is already stored. */
-export async function saveCloudSettings(code: string, draft: Partial<Settings>): Promise<Settings> {
-  const res = await call('PUT', '/settings', code, {
-    name: draft.name ?? '',
-    apiBaseUrl: draft.apiBaseUrl ?? '',
-    apiKey: draft.apiKey ?? '',
-    model: draft.model ?? '',
-    briefingTime: draft.briefingTime || '07:00',
-    timezone: draft.timezone ?? '',
-    speakReplies: draft.speakReplies !== false,
-    voiceURI: draft.voiceURI ?? '',
-  });
-  const pub = await res.json().catch(() => null);
-  return cloudSettings(pub, code);
+export async function saveCloudSettings(draft: Partial<Settings>): Promise<Settings> {
+ const res = await call('PUT', '/settings', {
+ name: draft.name ?? '',
+ apiBaseUrl: draft.apiBaseUrl ?? '',
+ apiKey: draft.apiKey ?? '',
+ model: draft.model ?? '',
+ briefingTime: draft.briefingTime || '07:00',
+ timezone: draft.timezone ?? '',
+ speakReplies: draft.speakReplies !== false,
+ voiceURI: draft.voiceURI ?? '',
+ });
+ const pub = await res.json().catch(() => null);
+ return cloudSettings(pub);
 }
 
-/** Load a connection that was saved in Cloudflare (for example on another device). */
-export async function loadCloudSettings(code: string): Promise<Settings> {
-  const res = await call('GET', '/settings', code);
-  const pub = await res.json().catch(() => null);
-  return cloudSettings(pub, code);
+/** Load the connection that was saved in Cloudflare for the signed-in user. */
+export async function loadCloudSettings(): Promise<Settings> {
+ const res = await call('GET', '/settings');
+ const pub = await res.json().catch(() => null);
+ return cloudSettings(pub);
 }
 
-/** Ask Cloudflare to call the saved AI endpoint. The key never goes to the browser. */
-export async function cloudAi(code: string, path: '/models' | '/chat/completions', body?: Record<string, any>): Promise<Response> {
- return callRaw('POST', '/ai', code, body === undefined ? { path } : { path, body });
+/** Ask Cloudflare to call the AI endpoint. The key never goes to the browser. */
+export async function cloudAi(path: '/models' | '/chat/completions', body?: Record<string, any>): Promise<Response> {
+ return callRaw('POST', '/ai', body === undefined ? { path } : { path, body });
 }
 
 /* ---------------- Full data sync (goals, check-ins, documents, chat) ---------------- */
@@ -108,8 +162,8 @@ export interface CloudData {
 }
 
 /** Load the saved goals, documents and chat from Cloudflare KV. */
-export async function loadCloudData(code: string): Promise<CloudData> {
- const res = await call('GET', '/data', code);
+export async function loadCloudData(): Promise<CloudData> {
+ const res = await call('GET', '/data');
  const j: any = await res.json().catch(() => null);
  if (!j) throw new CloudError('Cloudflare sent an unexpected answer.');
  return {
@@ -123,25 +177,25 @@ export async function loadCloudData(code: string): Promise<CloudData> {
 }
 
 /** Save the goals, documents and chat to Cloudflare KV. */
-export async function saveCloudData(code: string, data: Partial<CloudData>): Promise<void> {
- await call('PUT', '/data', code, data);
+export async function saveCloudData(data: Partial<CloudData>): Promise<void> {
+ await call('PUT', '/data', data);
 }
 
 /** Read a web page through Cloudflare so CORS never blocks us. */
 export async function cloudReadUrl(url: string): Promise<{ title: string; text: string }> {
- const res = await call('POST', '/read', '', { url });
+ const res = await call('POST', '/read', { url });
  const j: any = await res.json().catch(() => null);
  if (!j?.text) throw new CloudError('The page could not be read.');
  return { title: String(j.title || url), text: String(j.text) };
 }
 
 /** Send a voice recording to Cloudflare; it returns the spoken text. */
-export async function cloudTranscribe(code: string, blob: Blob): Promise<string> {
+export async function cloudTranscribe(blob: Blob): Promise<string> {
  const form = new FormData();
  form.append('audio', blob, 'voice-note.webm');
  let res: Response;
  try {
- res = await fetch(`${API}/transcribe?code=${encodeURIComponent(code)}`, { method: 'POST', body: form });
+ res = await fetch(`${API}/transcribe`, { method: 'POST', credentials: 'include', body: form });
  } catch {
  throw new CloudError('Cloudflare is not reachable. Check your internet connection.');
  }

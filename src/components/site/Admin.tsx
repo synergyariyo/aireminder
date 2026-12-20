@@ -1,0 +1,161 @@
+import { useEffect, useState } from 'react';
+import { ChevronLeft, KeyRound, RefreshCw, ShieldCheck } from 'lucide-react';
+import { adminAction, adminList, type AdminUserRow } from '../../lib/cloud';
+
+export function AdminPage({ onBack }: { onBack: () => void }) {
+ const [rows, setRows] = useState<AdminUserRow[]>([]);
+ const [shared, setShared] = useState<{ apiBaseUrl: string; hasKey: boolean; model: string; proModel: string } | null>(null);
+ const [base, setBase] = useState('');
+ const [key, setKey] = useState('');
+ const [model, setModel] = useState('brewkeg-nano');
+ const [proModel, setProModel] = useState('brewkeg-pro');
+ const [busy, setBusy] = useState(false);
+ const [err, setErr] = useState('');
+
+ const load = async () => {
+ setErr('');
+ try {
+ const r = await adminList();
+ setRows(r.users);
+ setShared(r.shared);
+ setBase(r.shared?.apiBaseUrl || 'https://brewkeg.dev/v1');
+ setModel(r.shared?.model || 'brewkeg-nano');
+ setProModel(r.shared?.proModel || 'brewkeg-pro');
+ } catch (e) {
+ setErr(e instanceof Error ? e.message : 'Could not load the user list.');
+ }
+ };
+
+ useEffect(() => {
+ void load();
+ }, []);
+
+ const act = async (body: Record<string, any>) => {
+ setBusy(true);
+ try {
+ await adminAction(body);
+ await load();
+ } catch (e) {
+ setErr(e instanceof Error ? e.message : 'The action failed.');
+ }
+ setBusy(false);
+ };
+
+ const saveShared = () => {
+ void act({ action: 'sharedKey', apiBaseUrl: base.trim(), apiKey: key.trim(), model: model.trim(), proModel: proModel.trim() });
+ setKey('');
+ };
+
+ return (
+ <div className="page admin-page">
+ <div className="page-head">
+ <div>
+ <p className="eyebrow">Admin</p>
+ <h1>Users & shared AI key</h1>
+ <p className="sub">Every account saves in Cloudflare first, then shows up here.</p>
+ </div>
+ <div className="set-actions">
+ <button className="btn btn-ghost" onClick={() => void load()} disabled={busy}>
+ <RefreshCw size={15} /> Refresh
+ </button>
+ <button className="btn btn-ghost" onClick={onBack}>
+ <ChevronLeft size={16} /> Back
+ </button>
+ </div>
+ </div>
+
+ {err && <p className="test-result bad">{err}</p>}
+
+ <section className="card set-card">
+ <div className="set-head">
+ <span className="set-icon">
+ <ShieldCheck size={18} />
+ </span>
+ <div>
+ <h3>Shared AI connection</h3>
+ <p className="muted">This key powers every user who did not connect their own key. Users never see it.</p>
+ </div>
+ <span className={`status-pill ${shared?.hasKey ? 'is-online' : ''}`}>
+ <span className="dot" />
+ {shared?.hasKey ? 'Key is set' : 'No key yet'}
+ </span>
+ </div>
+ <div className="set-grid">
+ <label className="field">
+ <span>API base URL</span>
+ <input value={base} onChange={(e) => setBase(e.target.value)} spellCheck={false} />
+ </label>
+ <label className="field">
+ <span>Shared model name (users see “Reminder 1.0”)</span>
+ <input value={model} onChange={(e) => setModel(e.target.value)} spellCheck={false} />
+ </label>
+ <label className="field">
+ <span>Pro model name (users see “Reminder Pro”)</span>
+ <input value={proModel} onChange={(e) => setProModel(e.target.value)} spellCheck={false} />
+ </label>
+ <label className="field">
+ <span>API key</span>
+ <input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder={shared?.hasKey ? 'Saved. Type a new key to replace it.' : 'Paste the API key'} autoComplete="off" spellCheck={false} />
+ </label>
+ </div>
+ <div className="set-actions">
+ <button className="btn btn-primary" onClick={saveShared} disabled={busy}>
+ <KeyRound size={15} /> Save shared key
+ </button>
+ </div>
+ </section>
+
+ <section className="card set-card">
+ <div className="set-head">
+ <span className="set-icon">
+ <KeyRound size={18} />
+ </span>
+ <div>
+ <h3>Users ({rows.length})</h3>
+ <p className="muted">Change a role or plan. Only the first account is admin until you change it.</p>
+ </div>
+ </div>
+
+ <div className="admin-table">
+ <div className="admin-row admin-head">
+ <span>Name</span>
+ <span>Email</span>
+ <span>Plan</span>
+ <span>Role</span>
+ <span>Own key</span>
+ <span></span>
+ </div>
+ {rows.map((u) => (
+ <div className="admin-row" key={u.email}>
+ <span>{u.name || '—'}</span>
+ <span className="admin-email">{u.email}</span>
+ <span>
+ <select
+ value={u.plan}
+ disabled={busy}
+ onChange={(e) => void act({ action: 'plan', email: u.email, plan: e.target.value })}
+ >
+ <option value="free">Free</option>
+ <option value="pro">Pro</option>
+ </select>
+ </span>
+ <span>
+ <select
+ value={u.role}
+ disabled={busy}
+ onChange={(e) => void act({ action: 'role', email: u.email, role: e.target.value })}
+ >
+ <option value="user">User</option>
+ <option value="admin">Admin</option>
+ </select>
+ </span>
+ <span>{u.hasOwnKey ? 'Yes' : 'Shared'}</span>
+ <span />
+ </div>
+ ))}
+ {!rows.length && <p className="muted">No users yet.</p>}
+ </div>
+ </section>
+ </div>
+ );
+}

@@ -1,23 +1,25 @@
-import { FileText, LayoutDashboard, MessageCircle, Mic, Settings as SettingsIcon, Sparkles, Square, Target, type LucideIcon } from 'lucide-react';
+import { FileText, LayoutDashboard, MessageCircle, Mic, Settings as SettingsIcon, ShieldCheck, Sparkles, Square, Target, type LucideIcon } from 'lucide-react';
 import type { Tab } from '../types';
 
-export const NAV_ITEMS: { id: Tab; label: string; short: string; icon: LucideIcon }[] = [
-  { id: 'dashboard', label: 'Dashboard', short: 'Home', icon: LayoutDashboard },
-  { id: 'goals', label: 'Goals', short: 'Goals', icon: Target },
-  { id: 'chat', label: 'Chat', short: 'Chat', icon: MessageCircle },
-  { id: 'docs', label: 'Documents', short: 'Docs', icon: FileText },
-  { id: 'settings', label: 'Settings', short: 'Settings', icon: SettingsIcon },
+export const NAV_ITEMS: { id: Tab; label: string; short: string; icon: LucideIcon; adminOnly?: boolean }[] = [
+ { id: 'dashboard', label: 'Dashboard', short: 'Home', icon: LayoutDashboard },
+ { id: 'goals', label: 'Goals', short: 'Goals', icon: Target },
+ { id: 'chat', label: 'Chat', short: 'Chat', icon: MessageCircle },
+ { id: 'docs', label: 'Documents', short: 'Docs', icon: FileText },
+ { id: 'settings', label: 'Settings', short: 'Settings', icon: SettingsIcon },
+ { id: 'admin', label: 'Admin', short: 'Admin', icon: ShieldCheck, adminOnly: true },
 ];
 
 interface Props {
-  tab: Tab;
-  onTab: (t: Tab) => void;
-  live: boolean;
-  onToggleLive: () => void;
-  name: string;
+ tab: Tab;
+ onTab: (t: Tab) => void;
+ live: boolean;
+ onToggleLive: () => void;
+ name: string;
+ isAdmin?: boolean;
 }
 
-export function Sidebar({ tab, onTab, live, onToggleLive, name }: Props) {
+export function Sidebar({ tab, onTab, live, onToggleLive, name, isAdmin }: Props) {
   const initial = (name.trim()[0] || 'R').toUpperCase();
   return (
     <aside className="sidebar">
@@ -30,10 +32,10 @@ export function Sidebar({ tab, onTab, live, onToggleLive, name }: Props) {
       </div>
 
       <nav className="side-nav">
-        {NAV_ITEMS.map((item) => {
-          const Icon = item.icon;
-          return (
-            <button key={item.id} className={tab === item.id ? 'active' : ''} onClick={() => onTab(item.id)}>
+         {NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin).map((item) => {
+ const Icon = item.icon;
+ return (
+ <button key={item.id} className={tab === item.id ? 'active' : ''} onClick={() => onTab(item.id)}>
               <Icon size={18} />
               <span>{item.label}</span>
             </button>

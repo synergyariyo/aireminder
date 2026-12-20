@@ -1,4 +1,4 @@
-import { dataKey, getCode, json } from '../_shared.js';
+import { dataKey, json, resolveCode } from '../_shared.js';
 
 const NO_KV = 'Cloudflare storage is not set up yet. Bind the REMINDER_KV namespace to this Worker.';
 const MAX_BYTES = 1_000_000;
@@ -40,6 +40,13 @@ function cleanGoals(input) {
  intervalDays: Number(g?.intervalDays) > 0 ? Math.min(3650, Math.round(Number(g.intervalDays))) : undefined,
  createdAt: Number(g?.createdAt) || Date.now(),
  archived: !!g?.archived,
+ milestones: Array.isArray(g?.milestones)
+ ? g.milestones.slice(0, 60).map((m) => ({
+ id: String(m?.id || '').slice(0, 40),
+ title: String(m?.title || '').slice(0, 140),
+ done: !!m?.done,
+ })).filter((m) => m.id && m.title)
+ : undefined,
  })).filter((g) => g.id && g.title);
 }
 
@@ -51,12 +58,12 @@ function cleanCheckins(input) {
  })).filter((c) => c.goalId && /^\d{4}-\d{2}-\d{2}$/.test(c.date));
 }
 
-// GET /api/data?code=... -> load goals, check-ins, documents and chat from Cloudflare KV
+// GET /api/data -> load goals, check-ins, documents and chat from Cloudflare KV
 export async function onRequestGet(context) {
  const { request, env } = context;
  if (!env.REMINDER_KV) return json({ error: NO_KV }, 503);
- const code = getCode(request);
- if (code.length < 16) return json({ error: 'Add your sync code.' }, 400);
+ const code = await resolveCode(request, env);
+ if (!code) return json({ error: 'Sign in first.' }, 401);
  const raw = await env.REMINDER_KV.get(await dataKey(code));
  if (!raw) {
  return json({ empty: true, goals: [], checkins: [], docs: [], messages: [], lastBriefing: null });
@@ -77,12 +84,12 @@ export async function onRequestGet(context) {
  }
 }
 
-// PUT /api/data?code=... -> save goals, check-ins, documents and chat to Cloudflare KV
+// PUT /api/data -> save goals, check-ins, documents and chat to Cloudflare KV
 export async function onRequestPut(context) {
  const { request, env } = context;
  if (!env.REMINDER_KV) return json({ error: NO_KV }, 503);
- const code = getCode(request);
- if (code.length < 16) return json({ error: 'The sync code must be at least 16 characters.' }, 400);
+ const code = await resolveCode(request, env);
+ if (!code) return json({ error: 'Sign in first.' }, 401);
 
  let body;
  try {

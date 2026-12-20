@@ -3,7 +3,13 @@ export type Cadence = 'daily' | 'weekly' | 'monthly' | 'yearly' | 'every10years'
 export const CATEGORIES = ['Business', 'Health', 'Faith', 'Learning', 'Finance', 'Personal'] as const;
 export type Category = (typeof CATEGORIES)[number];
 
-export type Tab = 'dashboard' | 'goals' | 'chat' | 'docs' | 'settings';
+export type Tab = 'dashboard' | 'goals' | 'chat' | 'docs' | 'settings' | 'admin';
+
+export interface Milestone {
+ id: string;
+ title: string;
+ done: boolean;
+}
 
 export interface Goal {
  id: string;
@@ -18,6 +24,8 @@ export interface Goal {
  intervalDays?: number;
  createdAt: number;
  archived?: boolean;
+ /** Steps that break a long goal (for example 5 years) into smaller wins. */
+ milestones?: Milestone[];
 }
 
 export interface Checkin {
@@ -43,30 +51,36 @@ export interface ChatMessage {
 }
 
 export interface Settings {
-  name: string;
-  apiBaseUrl: string;
-  apiKey: string;
-  model: string;
-  briefingTime: string;
-  /** IANA time zone name, for example Africa/Lagos. */
-  timezone: string;
-  speakReplies: boolean;
-  voiceURI: string;
-  onboarded: boolean;
-  /** Private code for Cloudflare storage. Kept on this device. */
-  syncCode: string;
-  /** True when the AI connection is saved in Cloudflare, not in this browser. */
-  cloud: boolean;
-  /** True when an API key is stored in Cloudflare. */
-  hasKey: boolean;
+ name: string;
+ /** Only set when the user connects their own API key. Empty means the shared key is used. */
+ apiBaseUrl: string;
+ apiKey: string;
+ /** 'reminder-1.0' or 'reminder-pro'. The real model name stays hidden from users. */
+ model: string;
+ briefingTime: string;
+ /** IANA time zone name, for example Africa/Lagos. */
+ timezone: string;
+ speakReplies: boolean;
+ voiceURI: string;
+ onboarded: boolean;
+ /** True when the data lives in Cloudflare under the signed-in account. */
+ cloud: boolean;
+ /** True when an API key is stored in Cloudflare. */
+ hasKey: boolean;
+ /** True when the user connected their own API key. */
+ ownKey: boolean;
+ /** 'free' = Reminder 1.0, 'pro' = Reminder Pro. */
+ plan: 'free' | 'pro';
 }
 
 export interface AppState {
-  goals: Goal[];
-  checkins: Checkin[];
-  docs: DocFile[];
-  messages: ChatMessage[];
-  settings: Settings;
-  live: boolean;
-  lastBriefing: string | null;
+ goals: Goal[];
+ checkins: Checkin[];
+ docs: DocFile[];
+ messages: ChatMessage[];
+ settings: Settings;
+ live: boolean;
+ lastBriefing: string | null;
 }
+
+export type SiteRoute = 'home' | 'about' | 'pricing' | 'trial' | 'login' | 'signup' | 'app';

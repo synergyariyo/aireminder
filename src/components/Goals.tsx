@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Archive, ArchiveRestore, Check, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useStore, type GoalInput } from '../store';
-import { goalProgress } from '../lib/calc';
+import { goalProgress, milestoneProgress } from '../lib/calc';
 import { CADENCE_LABEL, CADENCE_SPAN, CATEGORY_COLORS } from '../lib/util';
 import type { Cadence, Goal } from '../types';
 import { GoalModal } from './GoalModal';
@@ -21,9 +21,10 @@ const FILTERS: { id: Filter; label: string }[] = [
 ];
 
 export function Goals() {
-  const { state, addGoal, updateGoal, archiveGoal, removeGoal, toggleCheckin, notify } = useStore();
-  const [filter, setFilter] = useState<Filter>('all');
-  const [modal, setModal] = useState<{ open: boolean; goal?: Goal }>({ open: false });
+ const { state, addGoal, updateGoal, archiveGoal, removeGoal, toggleCheckin, toggleMilestone, notify } = useStore();
+ const [filter, setFilter] = useState<Filter>('all');
+ const [modal, setModal] = useState<{ open: boolean; goal?: Goal }>({ open: false });
+ const [openMilestones, setOpenMilestones] = useState<Record<string, boolean>>({});
 
   const now = new Date();
   const { goals, checkins } = state;
@@ -47,9 +48,17 @@ export function Goals() {
   });
 
   const handleSave = (input: GoalInput, id?: string) => {
-    if (id) {
-      updateGoal(id, { title: input.title, notes: input.notes, category: input.category, cadence: input.cadence });
-      notify('Goal updated.');
+     if (id) {
+ updateGoal(id, {
+ title: input.title,
+ notes: input.notes,
+ category: input.category,
+ cadence: input.cadence,
+ targetDate: input.targetDate,
+ targetTime: input.targetTime,
+ intervalDays: input.intervalDays,
+ });
+ notify('Goal updated.');
     } else {
       addGoal(input);
       notify(`Goal added: ${input.title}`);
@@ -178,13 +187,41 @@ export function Goals() {
  </span>
                 </div>
 
-                {!g.archived && (
-                  <button className={`btn btn-block ${p.doneToday ? 'btn-done' : 'btn-soft'}`} onClick={() => check(g)}>
-                    <Check size={16} />
-                     {p.doneToday ? 'Done' : `Mark done ${CADENCE_SPAN[g.cadence] || 'now'}`}
-                  </button>
-                )}
-              </article>
+                 {(g.milestones?.length || 0) > 0 && (
+ <div className="goal-milestones">
+ <button
+ type="button"
+ className="milestones-head"
+ onClick={() => setOpenMilestones((o) => ({ ...o, [g.id]: !o[g.id] }))}
+ >
+ <span className="muted small">Milestones · {milestoneProgress(g).done} of {milestoneProgress(g).total} done</span>
+ <div className="bar slim">
+ <div className="bar-fill" style={{ width: `${milestoneProgress(g).percent}%`, background: color }} />
+ </div>
+ <span className="muted small">{openMilestones[g.id] ? 'Hide' : 'Show'}</span>
+ </button>
+ {openMilestones[g.id] && (
+ <ul className="milestone-list">
+ {g.milestones!.map((m) => (
+ <li key={m.id}>
+ <button type="button" className={`milestone ${m.done ? 'is-done' : ''}`} onClick={() => toggleMilestone(g.id, m.id)}>
+ <span className="milestone-box">{m.done ? <Check size={12} /> : null}</span>
+ {m.title}
+ </button>
+ </li>
+ ))}
+ </ul>
+ )}
+ </div>
+ )}
+
+ {!g.archived && (
+ <button className={`btn btn-block ${p.doneToday ? 'btn-done' : 'btn-soft'}`} onClick={() => check(g)}>
+ <Check size={16} />
+ {p.doneToday ? 'Done' : `Mark done ${CADENCE_SPAN[g.cadence] || 'now'}`}
+ </button>
+ )}
+ </article>
             );
           })}
         </div>

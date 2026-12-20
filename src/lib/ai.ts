@@ -16,14 +16,9 @@ export interface ChatTurn {
   content: string;
 }
 
-const DEFAULT_BASE = 'https://api.openai.com/v1';
-
-/** Online when an API key is set, or when a custom endpoint is set (for example a local model). */
+/** Online whenever the user is signed in (Cloudflare holds the API key, shared or own). */
 export function isOnline(s: Settings): boolean {
-  const base = (s.apiBaseUrl || '').trim().replace(/\/+$/, '');
-  if (!base) return false;
-  if (s.cloud && s.syncCode) return true;
-  return !!s.apiKey.trim() || base !== DEFAULT_BASE;
+ return !!s.cloud;
 }
 
 function activeGoals(ctx: ToolCtx): Goal[] {
@@ -90,6 +85,8 @@ function buildSystemPrompt(settings: Settings, ctx: ToolCtx): string {
     'If the user asks for a plan for today, suggest 2 to 4 concrete actions that fit their goals and the weekday (Sunday is a day for church and rest for many people).',
  'When the user names a new goal or task and did not say when it should happen, ask for the time frame: every day, every week, every month, every year, every 10 years, a custom repeat, or one-time with a fixed date and time. Also ask what time of day they want it, if useful. Do not create the goal until the time frame is clear.',
  'Do the extraction work professionally and completely: read everything the user sends, pull out every goal, date and detail, and confirm what you saved.',
+ 'When the user has a long goal (months or years, for example a 5-year plan), break it into milestones with set_milestones: ordered steps, marking the ones already done. When asked for suggestions, propose the next milestone and one small daily action that moves it forward.',
+ 'Never mention any provider or real model name. The user-facing models are only "Reminder 1.0" (fast, free) and "Reminder Pro" (deeper, Pro plan).',
     'Keep replies short, because the app can read them aloud.',
     '',
     goalsSummary(ctx),
@@ -160,28 +157,46 @@ const TOOLS = [
     type: 'function',
     function: { name: 'list_goals', description: 'List the user\'s goals with their progress.', parameters: { type: 'object', properties: {} } },
   },
-  {
-    type: 'function',
-    function: { name: 'get_progress', description: 'Get today\'s progress, the streak, and progress for each goal.', parameters: { type: 'object', properties: {} } },
-  },
+   {
+ type: 'function',
+ function: { name: 'get_progress', description: 'Get today\'s progress, the streak, and progress for each goal.', parameters: { type: 'object', properties: {} } },
+ },
+ {
+ type: 'function',
+ function: {
+ name: 'set_milestones',
+ description: 'Break a long goal (for example a 5-year goal) into milestones or steps, and mark which ones are already done. Use this whenever the user names a big goal or asks for a plan or suggestions.',
+ parameters: {
+ type: 'object',
+ properties: {
+ title: { type: 'string', description: 'The goal title or part of it.' },
+ milestones: {
+ type: 'array',
+ description: 'Ordered milestones from first to last. Mark done ones with done=true.',
+ items: {
+ type: 'object',
+ properties: {
+ title: { type: 'string', description: 'Short milestone, for example "Year 1: finish secondary school".' },
+ done: { type: 'boolean', description: 'True when this milestone is already achieved.' },
+ },
+ required: ['title'],
+ },
+ },
+ },
+ required: ['title', 'milestones'],
+ },
+ },
+ },
 ];
 
-/** Direct browser call, or through Cloudflare when the connection is saved there. */
+/** All AI calls go through Cloudflare. The API key never leaves the server. */
 async function aiFetch(
-  settings: Settings,
-  path: '/models' | '/chat/completions',
-  init: { method: 'GET' | 'POST'; body?: Record<string, any> }
+ settings: Settings,
+ path: '/models' | '/chat/completions',
+ init: { method: 'GET' | 'POST'; body?: Record<string, any> }
 ): Promise<Response> {
-  if (settings.cloud && settings.syncCode) return cloudAi(settings.syncCode, path, init.body);
-  const base = (settings.apiBaseUrl || '').trim().replace(/\/+$/, '');
-  const headers: Record<string, string> = {};
-  if (settings.apiKey.trim()) headers.Authorization = `Bearer ${settings.apiKey.trim()}`;
-  if (init.body !== undefined) headers['Content-Type'] = 'application/json';
-  return fetch(`${base}${path}`, {
-    method: init.method,
-    headers,
-    body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
-  });
+ if (settings.cloud) return cloudAi(path, init.body);
+ throw new CloudError('Sign in first.');
 }
 
 function errorDetail(j: any): string {
@@ -288,11 +303,10 @@ export async function generateBriefing(settings: Settings, ctx: ToolCtx): Promis
 }
 
 export interface ConnectionDraft {
-  apiBaseUrl: string;
-  apiKey: string;
-  model: string;
-  cloud?: boolean;
-  syncCode?: string;
+ apiBaseUrl: string;
+ apiKey: string;
+ model: string;
+ cloud?: boolean;
 }
 
 function describeStatus(status: number): string {
@@ -328,13 +342,12 @@ export async function testConnection(draft: ConnectionDraft): Promise<{ ok: bool
   const base = (draft.apiBaseUrl || '').trim().replace(/\/+$/, '');
   if (!base) return { ok: false, message: 'Add an API base URL first.' };
   const model = (draft.model || '').trim();
-  const settings = {
-    apiBaseUrl: base,
-    apiKey: (draft.apiKey || '').trim(),
-    model,
-    cloud: !!draft.cloud,
-    syncCode: draft.syncCode || '',
-  } as Settings;
+   const settings = {
+ apiBaseUrl: base,
+ apiKey: (draft.apiKey || '').trim(),
+ model,
+ cloud: !!draft.cloud,
+ } as Settings;
   try {
     let res: Response;
     try {

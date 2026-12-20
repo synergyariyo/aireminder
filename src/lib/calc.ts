@@ -125,6 +125,13 @@ export function goalProgress(goal: Goal, checkins: Checkin[], now: Date = new Da
   return { percent, doneToday, streak: 0, total: mine.length };
 }
 
+/** Milestone progress for a goal: how many are done and how many remain. */
+export function milestoneProgress(goal: Goal): { done: number; total: number; percent: number } {
+ const list = goal.milestones || [];
+ const done = list.filter((m) => m.done).length;
+ return { done, total: list.length, percent: list.length ? Math.round((done / list.length) * 100) : 0 };
+}
+
 export function dayStreak(checkins: Checkin[], now: Date = new Date()): number {
   const set = new Set(checkins.map((c) => c.date));
   let d = new Date(now);

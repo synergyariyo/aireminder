@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Mic, Sparkles, Square, X } from 'lucide-react';
 import { useStore } from './store';
-import type { Tab } from './types';
+import type { SiteRoute, Tab } from './types';
 import { NAV_ITEMS, Sidebar } from './components/Sidebar';
 import { Dashboard } from './components/Dashboard';
 import { Goals } from './components/Goals';
@@ -10,6 +10,8 @@ import { Documents } from './components/Documents';
 import { SettingsPage } from './components/Settings';
 import { LiveOverlay } from './components/LiveOverlay';
 import { RichText } from './components/RichText';
+import { AuthPage, Site } from './components/site/Site';
+import { AdminPage } from './components/site/Admin';
 
 function Welcome({ onDone }: { onDone: (name: string) => void }) {
   const [name, setName] = useState('');
@@ -34,20 +36,37 @@ function Welcome({ onDone }: { onDone: (name: string) => void }) {
         <button type="submit" className="btn btn-primary btn-block">
           Get started
         </button>
-        <p className="fine">You can connect your AI API in Settings later. A local helper works until then.</p>
+        <p className="fine">Your account is saved in Cloudflare. Sign in on any phone or laptop and everything follows you.</p>
       </form>
     </div>
   );
 }
 
 export default function App() {
-  const { state, popup, dismissPopup, toast, setLive, updateSettings, notify } = useStore();
-  const [tab, setTab] = useState<Tab>('dashboard');
-  const live = state.live;
+ const { state, user, authReady, popup, dismissPopup, toast, setLive, updateSettings, notify } = useStore();
+ const [tab, setTab] = useState<Tab>('dashboard');
+ const [route, setRoute] = useState<SiteRoute>('home');
+ const live = state.live;
 
-  return (
+ if (!authReady) {
+ return (
+ <div className="app-loading">
+ <img src="/icon.png" alt="" />
+ <p>Loading your workspace…</p>
+ </div>
+ );
+ }
+
+ // Not signed in: show the public site and the login/signup pages.
+ if (!user) {
+ if (route === 'login') return <AuthPage mode="login" go={setRoute} />;
+ if (route === 'signup') return <AuthPage mode="signup" go={setRoute} />;
+ return <Site route={route === 'app' ? 'home' : route} go={setRoute} />;
+ }
+
+ return (
     <div className="app">
-      <Sidebar tab={tab} onTab={setTab} live={live} onToggleLive={() => setLive(!live)} name={state.settings.name} />
+      <Sidebar tab={tab} onTab={setTab} live={live} onToggleLive={() => setLive(!live)} name={state.settings.name} isAdmin={user.role === 'admin'} />
 
       <div className="main">
         <header className="topbar">
@@ -63,7 +82,8 @@ export default function App() {
           {tab === 'goals' && <Goals />}
           {tab === 'chat' && <Chat />}
           {tab === 'docs' && <Documents />}
-          {tab === 'settings' && <SettingsPage />}
+          {tab === 'settings' && <SettingsPage onBack={() => setTab('dashboard')} />}
+          {tab === 'admin' && user.role === 'admin' && <AdminPage onBack={() => setTab('dashboard')} />}
         </main>
       </div>
 
@@ -76,8 +96,8 @@ export default function App() {
         <span>{live ? 'Live · On' : 'Live'}</span>
       </button>
 
-      <nav className="bottom-nav">
-        {NAV_ITEMS.map((item) => {
+       <nav className="bottom-nav">
+ {NAV_ITEMS.filter((item) => !item.adminOnly || user.role === 'admin').map((item) => {
           const Icon = item.icon;
           return (
             <button key={item.id} className={tab === item.id ? 'active' : ''} onClick={() => setTab(item.id)}>
@@ -123,8 +143,8 @@ export default function App() {
 
       {toast && <div className="toast">{toast}</div>}
 
-      {!state.settings.onboarded && (
-        <Welcome
+       {!state.settings.onboarded && !state.goals.length && (
+ <Welcome
           onDone={(name) => {
             updateSettings({ name, onboarded: true });
             notify(`Welcome${name ? ', ' + name : ''}! Add your first goal to begin.`);

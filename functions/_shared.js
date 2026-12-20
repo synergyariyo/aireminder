@@ -72,6 +72,105 @@ export function cleanSettings(input) {
 
 /** Never send the API key back to the browser. Tell the client only that a key is stored. */
 export function publicSettings(s) {
-  const { apiKey, ...rest } = s;
-  return { ...rest, hasKey: !!apiKey };
+ const { apiKey, ...rest } = s;
+ return { ...rest, hasKey: !!apiKey };
+}
+
+/* ---------------- Accounts (email + password, sessions via cookie) ---------------- */
+
+const encoder = new TextEncoder();
+const SESSION_COOKIE = 'ar_sess';
+const SESSION_DAYS = 30;
+
+function toHex(bytes) {
+ return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export async function hashText(text) {
+ const hash = await crypto.subtle.digest('SHA-256', encoder.encode(String(text)));
+ return toHex(new Uint8Array(hash));
+}
+
+export function randomHex(byteLength) {
+ const bytes = new Uint8Array(byteLength);
+ crypto.getRandomValues(bytes);
+ return toHex(bytes);
+}
+
+export async function hashPassword(password, salt) {
+ const key = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveBits']);
+ const bits = await crypto.subtle.deriveBits(
+ { name: 'PBKDF2', salt: encoder.encode(salt), iterations: 60000, hash: 'SHA-256' },
+ key,
+ 256
+ );
+ return toHex(new Uint8Array(bits));
+}
+
+export function parseCookies(request) {
+ const header = request.headers.get('cookie') || '';
+ const out = {};
+ for (const part of header.split(';')) {
+ const idx = part.indexOf('=');
+ if (idx > 0) out[part.slice(0, idx).trim()] = part.slice(idx + 1).trim();
+ }
+ return out;
+}
+
+/** The email of the signed-in user, or '' when nobody is signed in. */
+export async function getSessionEmail(request, env) {
+ if (!env || !env.REMINDER_KV) return '';
+ const token = parseCookies(request)[SESSION_COOKIE];
+ if (!token || token.length < 20) return '';
+ const email = await env.REMINDER_KV.get('sess:' + (await hashText(token)));
+ return email || '';
+}
+
+/** Storage key source: a legacy sync code, or the signed-in user's email. */
+export async function resolveCode(request, env) {
+ const code = getCode(request);
+ if (code.length >= 16) return code;
+ const email = await getSessionEmail(request, env);
+ return email ? 'user:' + email.toLowerCase() : '';
+}
+
+export async function getUserByEmail(env, email) {
+ if (!env || !env.REMINDER_KV) return null;
+ const raw = await env.REMINDER_KV.get('user:' + String(email).toLowerCase());
+ return raw ? JSON.parse(raw) : null;
+}
+
+export function publicUser(u) {
+ if (!u) return null;
+ return {
+ email: u.email,
+ name: u.name || '',
+ role: u.role || 'user',
+ plan: u.plan === 'pro' ? 'pro' : 'free',
+ hasOwnKey: !!u.ownKey,
+ createdAt: u.createdAt || 0,
+ lastLogin: u.lastLogin || 0,
+ };
+}
+
+function cookieLine(token, on) {
+ const base = `${SESSION_COOKIE}=${on ? token : ''}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${on ? SESSION_DAYS * 86400 : 0}`;
+ return base;
+}
+
+export function jsonWith(data, status, setCookie) {
+ const headers = {
+ 'Content-Type': 'application/json; charset=utf-8',
+ 'Cache-Control': 'no-store',
+ };
+ if (setCookie) headers['Set-Cookie'] = cookieLine(setCookie.token, !!setCookie.on);
+ return new Response(JSON.stringify(data), { status, headers });
+}
+
+export function newSessionCookie(token) {
+ return { token, on: true };
+}
+
+export function clearSessionCookie() {
+ return { token: '', on: false };
 }

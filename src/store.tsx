@@ -1,41 +1,43 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  CATEGORIES,
-  type AppState,
-  type Cadence,
-  type Category,
-  type ChatMessage,
-  type Checkin,
-  type DocFile,
-  type Goal,
-  type Settings,
+ CATEGORIES,
+ type AppState,
+ type Cadence,
+ type Category,
+ type ChatMessage,
+ type Checkin,
+ type DocFile,
+ type Goal,
+ type Settings,
 } from './types';
 import { dayKey, hhmm } from './lib/date';
 import { goalDoneNow, goalProgress } from './lib/calc';
 import { chatWithAgent, generateBriefing, generateNudge, guessCategory, type ChatTurn, type ToolCtx } from './lib/ai';
-import { loadCloudData, loadCloudSettings, saveCloudData } from './lib/cloud';
+import { getMe, loadCloudData, loadCloudSettings, login as apiLogin, logout as apiLogout, signup as apiSignup, saveCloudData, type AccountUser } from './lib/cloud';
 import { speak, stopSpeaking } from './lib/speech';
 import { uid } from './lib/util';
 import { showNotification } from './lib/notify';
 
-const KEY = 'ai-reminder-v1';
-const NUDGE_LOCK = 'ai-reminder-nudge-lock';
 const MAX_MESSAGES = 200;
 const MAX_DOC_TOTAL = 100000;
 
+// In-memory nudge lock (no localStorage anywhere in this app).
+let nudgeLockAt = 0;
+
 const DEFAULT_SETTINGS: Settings = {
  name: '',
- apiBaseUrl: 'https://brewkeg.dev/v1',
+ apiBaseUrl: '',
  apiKey: '',
- model: 'brewkeg-nano',
+ model: 'reminder-1.0',
  briefingTime: '07:00',
  timezone: '',
  speakReplies: true,
-  voiceURI: '',
-  onboarded: false,
-  syncCode: '',
-  cloud: false,
-  hasKey: false,
+ voiceURI: '',
+ onboarded: false,
+ cloud: false,
+ hasKey: false,
+ ownKey: false,
+ plan: 'free',
 };
 
 function emptyState(settings: Settings = DEFAULT_SETTINGS): AppState {
@@ -51,30 +53,21 @@ function emptyState(settings: Settings = DEFAULT_SETTINGS): AppState {
 }
 
 function mergeState(input: any): AppState {
-  const base = emptyState();
-  if (!input || typeof input !== 'object') return base;
-  const settings: Settings = { ...DEFAULT_SETTINGS, ...(input.settings || {}) };
-  // In Cloudflare mode the key lives on the server only.
-  if (settings.cloud) settings.apiKey = '';
-  return {
-    goals: Array.isArray(input.goals) ? input.goals : [],
-    checkins: Array.isArray(input.checkins) ? input.checkins : [],
-    docs: Array.isArray(input.docs) ? input.docs : [],
-    messages: Array.isArray(input.messages) ? input.messages.slice(-MAX_MESSAGES) : [],
-    settings,
-    live: !!input.live,
-    lastBriefing: typeof input.lastBriefing === 'string' ? input.lastBriefing : null,
-  };
-}
-
-function loadState(): AppState {
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return emptyState();
-    return mergeState(JSON.parse(raw));
-  } catch {
-    return emptyState();
-  }
+ const base = emptyState();
+ if (!input || typeof input !== 'object') return base;
+ const settings: Settings = { ...DEFAULT_SETTINGS, ...(input.settings || {}) };
+ // The API key lives on the server only.
+ settings.apiKey = '';
+ settings.cloud = true;
+ return {
+ goals: Array.isArray(input.goals) ? input.goals : [],
+ checkins: Array.isArray(input.checkins) ? input.checkins : [],
+ docs: Array.isArray(input.docs) ? input.docs : [],
+ messages: Array.isArray(input.messages) ? input.messages.slice(-MAX_MESSAGES) : [],
+ settings,
+ live: !!input.live,
+ lastBriefing: typeof input.lastBriefing === 'string' ? input.lastBriefing : null,
+ };
 }
 
 export interface GoalInput {
@@ -94,8 +87,13 @@ export interface Popup {
 }
 
 interface StoreValue {
-  state: AppState;
-  isBusy: boolean;
+ state: AppState;
+ user: AccountUser | null;
+ authReady: boolean;
+ signIn: (email: string, password: string) => Promise<void>;
+ signUp: (email: string, password: string, name: string) => Promise<void>;
+ signOut: () => Promise<void>;
+ isBusy: boolean;
   popup: Popup | null;
   toast: string | null;
   notify: (msg: string) => void;
@@ -105,6 +103,7 @@ interface StoreValue {
   archiveGoal: (id: string, archived: boolean) => void;
   removeGoal: (id: string) => void;
   toggleCheckin: (goalId: string) => 'added' | 'removed';
+ toggleMilestone: (goalId: string, milestoneId: string) => void;
   addDoc: (doc: DocFile) => void;
   removeDoc: (id: string) => void;
   updateSettings: (patch: Partial<Settings>) => void;
@@ -152,8 +151,10 @@ function findGoal(goals: Goal[], query: string): Goal | undefined {
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {
- const [state, setState] = useState<AppState>(loadState);
+ const [state, setState] = useState<AppState>(() => emptyState());
  const stateRef = useRef<AppState>(state);
+ const [user, setUser] = useState<AccountUser | null>(null);
+ const [authReady, setAuthReady] = useState(false);
  const [isBusy, setIsBusy] = useState(false);
  const busyRef = useRef(false);
  const briefingRef = useRef(false);
@@ -163,71 +164,91 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  const pushTimer = useRef<number | undefined>(undefined);
  const skipPushRef = useRef(false);
 
-  const apply = useCallback((fn: (s: AppState) => AppState) => {
-    const next = fn(stateRef.current);
-    stateRef.current = next;
-    setState(next);
-  }, []);
+ const apply = useCallback((fn: (s: AppState) => AppState) => {
+ const next = fn(stateRef.current);
+ stateRef.current = next;
+ setState(next);
+ }, []);
 
-  // Save on every change. In Cloudflare mode the API key is never written to this browser.
-  useEffect(() => {
-    try {
-      const toSave = state.settings.cloud ? { ...state, settings: { ...state.settings, apiKey: '' } } : state;
-      localStorage.setItem(KEY, JSON.stringify(toSave));
-    } catch {
-      /* storage is full or blocked */
-    }
-  }, [state]);
+ /* ---------------- Account session ---------------- */
 
-  // Keep other open tabs (for example a laptop tab and a phone tab on the same account) in sync.
-  useEffect(() => {
-    const onStorage = (e: StorageEvent) => {
-      if (e.key !== KEY || !e.newValue) return;
-      try {
-        const next = mergeState(JSON.parse(e.newValue));
-        stateRef.current = next;
-        setState(next);
-      } catch {
-        /* ignore bad data */
-      }
-    };
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
-  }, []);
-
-   // If the AI connection is saved in Cloudflare, load the latest copy when the app starts.
- useEffect(() => {
- const s0 = stateRef.current.settings;
- if (!s0.cloud || !s0.syncCode) return;
- let alive = true;
- loadCloudSettings(s0.syncCode)
- .then((fresh) => {
- if (!alive) return;
+ // Load the whole workspace (settings + data) from Cloudflare for a signed-in user.
+ const bootUser = useCallback(
+ async (u: AccountUser) => {
+ setUser(u);
+ const [freshSettings, data] = await Promise.all([
+ loadCloudSettings().catch(() => null),
+ loadCloudData().catch(() => null),
+ ]);
+ skipPushRef.current = true;
  apply((s) => ({
  ...s,
+ goals: (data?.goals as Goal[]) || [],
+ checkins: (data?.checkins as Checkin[]) || [],
+ docs: (data?.docs as DocFile[]) || [],
+ messages: (data?.messages as ChatMessage[]) || [],
+ lastBriefing: data?.lastBriefing ?? null,
  settings: {
- ...s.settings,
- ...fresh,
+ ...DEFAULT_SETTINGS,
+ ...(freshSettings || {}),
  apiKey: '',
  cloud: true,
- syncCode: s.settings.syncCode,
- onboarded: s.settings.onboarded,
+ name: (freshSettings && freshSettings.name) || u.name || '',
+ onboarded: !!freshSettings,
+ plan: u.plan === 'pro' ? 'pro' : 'free',
  },
  }));
+ },
+ [apply]
+ );
+
+ // Check the session cookie once when the app starts.
+ useEffect(() => {
+ let alive = true;
+ getMe()
+ .then((u) => {
+ if (!alive) return;
+ if (u) void bootUser(u).finally(() => setAuthReady(true));
+ else setAuthReady(true);
  })
- .catch(() => undefined);
+ .catch(() => {
+ if (alive) setAuthReady(true);
+ });
  return () => {
  alive = false;
  };
- }, [apply]);
+ }, [bootUser]);
+
+ const signIn = useCallback(
+ async (email: string, password: string) => {
+ const u = await apiLogin(email, password);
+ await bootUser(u);
+ },
+ [bootUser]
+ );
+
+ const signUp = useCallback(
+ async (email: string, password: string, name: string) => {
+ const u = await apiSignup(email, password, name);
+ await bootUser(u);
+ },
+ [bootUser]
+ );
+
+ const signOut = useCallback(async () => {
+ await apiLogout();
+ setUser(null);
+ skipPushRef.current = true;
+ stateRef.current = emptyState();
+ setState(emptyState());
+ }, []);
 
  /* ---------------- Cloudflare sync for goals, check-ins, documents and chat ---------------- */
 
  const pushCloudData = useCallback(async () => {
- const s = stateRef.current.settings;
- if (!s.syncCode) return;
+ if (!stateRef.current.settings.cloud) return;
  const cur = stateRef.current;
- await saveCloudData(s.syncCode, {
+ await saveCloudData({
  goals: cur.goals,
  checkins: cur.checkins,
  docs: cur.docs,
@@ -236,38 +257,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  });
  }, []);
 
- // Load the saved copy from Cloudflare when a sync code is set.
- useEffect(() => {
- const code = stateRef.current.settings.syncCode;
- if (!code) return;
- let alive = true;
- loadCloudData(code)
- .then((data) => {
- if (!alive) return;
- if (data.empty) {
- // First device with this code: send the data already on it up to Cloudflare.
- void pushCloudData().catch(() => undefined);
- return;
- }
- skipPushRef.current = true;
- apply((s) => ({
- ...s,
- goals: data.goals as Goal[],
- checkins: data.checkins as Checkin[],
- docs: data.docs as DocFile[],
- messages: data.messages as ChatMessage[],
- lastBriefing: data.lastBriefing,
- }));
- })
- .catch(() => undefined);
- return () => {
- alive = false;
- };
- }, [state.settings.syncCode, pushCloudData, apply]);
-
  // Push every change to Cloudflare a moment after it happens (so typing stays smooth).
  useEffect(() => {
- if (!state.settings.syncCode) return;
+ if (!state.settings.cloud) return;
  if (skipPushRef.current) {
  skipPushRef.current = false;
  return;
@@ -277,7 +269,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  void pushCloudData().catch(() => undefined);
  }, 1200);
  return () => window.clearTimeout(pushTimer.current);
- }, [state.goals, state.checkins, state.docs, state.messages, state.lastBriefing, state.settings.syncCode, pushCloudData]);
+ }, [state.goals, state.checkins, state.docs, state.messages, state.lastBriefing, state.settings.cloud, pushCloudData]);
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -380,12 +372,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   /* ---------------- Settings ---------------- */
 
-  const updateSettings = useCallback(
-    (patch: Partial<Settings>) => {
-      apply((s) => ({ ...s, settings: { ...s.settings, ...patch } }));
-    },
-    [apply]
-  );
+   const updateSettings = useCallback(
+ (patch: Partial<Settings>) => {
+ apply((s) => ({ ...s, settings: { ...s.settings, ...patch } }));
+ },
+ [apply]
+ );
+
+ const toggleMilestone = useCallback(
+ (goalId: string, milestoneId: string) => {
+ apply((s) => ({
+ ...s,
+ goals: s.goals.map((g) =>
+ g.id === goalId && g.milestones
+ ? { ...g, milestones: g.milestones.map((m) => (m.id === milestoneId ? { ...m, done: !m.done } : m)) }
+ : g
+ ),
+ }));
+ },
+ [apply]
+ );
 
   /* ---------------- Agent tools ---------------- */
 
@@ -460,7 +466,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             })
             .join('\n');
         }
-        case 'get_progress': {
+        case 'set_milestones': {
+ const q = String(args.title || '').trim();
+ const goal = findGoal(cur.goals, q);
+ if (!goal) return `No goal matches "${q}".`;
+ const list = Array.isArray(args.milestones) ? args.milestones : [];
+ const milestones = list
+ .slice(0, 60)
+ .map((m: any) => ({ id: uid(), title: String(m?.title || '').slice(0, 140), done: !!m?.done }))
+ .filter((m) => m.title);
+ if (!milestones.length) return 'No milestones were provided.';
+ apply((s) => ({ ...s, goals: s.goals.map((g) => (g.id === goal.id ? { ...g, milestones } : g)) }));
+ return `Set ${milestones.length} milestones for "${goal.title}". ${milestones.filter((m) => m.done).length} are already done.`;
+ }
+ case 'get_progress': {
           const active = cur.goals.filter((g) => !g.archived);
           const daily = active.filter((g) => g.cadence === 'daily');
           const done = daily.filter((g) => goalProgress(g, cur.checkins, now).doneToday).length;
@@ -609,16 +628,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const wait = 120000 + Math.floor(Math.random() * 180000);
       timer = window.setTimeout(() => {
         if (cancelled) return;
-        // Only one open tab sends the check-in.
-        let send = true;
-        try {
-          const last = Number(localStorage.getItem(NUDGE_LOCK) || 0);
-          if (Date.now() - last < 30000) send = false;
-          else localStorage.setItem(NUDGE_LOCK, String(Date.now()));
-        } catch {
-          /* storage blocked */
-        }
-        if (send) void runNudge();
+         // Only one open tab sends the check-in.
+ let send = true;
+ if (Date.now() - nudgeLockAt < 30000) send = false;
+ else nudgeLockAt = Date.now();
+ if (send) void runNudge();
         schedule();
       }, wait);
     };
@@ -677,9 +691,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setState(next);
   }, []);
 
-  const value: StoreValue = {
-    state,
-    isBusy,
+   const value: StoreValue = {
+ state,
+ user,
+ authReady,
+ signIn,
+ signUp,
+ signOut,
+ isBusy,
     popup,
     toast,
     notify,
@@ -689,6 +708,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     archiveGoal,
     removeGoal,
     toggleCheckin,
+    toggleMilestone,
     addDoc,
     removeDoc,
     updateSettings,

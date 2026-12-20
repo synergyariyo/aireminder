@@ -1,4 +1,4 @@
-import { getCode, json, storageKey } from '../_shared.js';
+import { json, resolveCode, storageKey } from '../_shared.js';
 
 const MAX_AUDIO_BYTES = 12_000_000;
 
@@ -8,13 +8,27 @@ export async function onRequestPost(context) {
  const { request, env } = context;
  if (!env.REMINDER_KV) return json({ error: 'Cloudflare storage is not set up yet.' }, 503);
 
- const code = getCode(request);
- if (code.length < 16) return json({ error: 'Add your sync code.' }, 400);
+ const code = await resolveCode(request, env);
+ if (!code) return json({ error: 'Sign in first.' }, 401);
 
+ let saved = null;
+ try {
  const raw = await env.REMINDER_KV.get(await storageKey(code));
- if (!raw) return json({ error: 'Save the connection in Cloudflare first.' }, 404);
- const saved = JSON.parse(raw);
- if (!saved.apiBaseUrl) return json({ error: 'No API base URL is saved.' }, 400);
+ if (raw) saved = JSON.parse(raw);
+ } catch {
+ saved = null;
+ }
+ let shared = null;
+ try {
+ const rawShared = await env.REMINDER_KV.get('admin:shared');
+ if (rawShared) shared = JSON.parse(rawShared);
+ } catch {
+ shared = null;
+ }
+ const useOwn = !!(saved && saved.apiBaseUrl && saved.apiKey);
+ const base = useOwn ? saved.apiBaseUrl : shared && shared.apiBaseUrl;
+ const key = useOwn ? saved.apiKey : shared && shared.apiKey;
+ if (!base || !key) return json({ error: 'The AI is not connected yet. Ask the admin to add the shared key.' }, 503);
 
  let form;
  try {
@@ -29,13 +43,13 @@ export async function onRequestPost(context) {
  const model = String(form.get('model') || 'whisper-1').slice(0, 60);
  let target;
  try {
- target = new URL(saved.apiBaseUrl.replace(/\/+$/, '') + '/audio/transcriptions');
+ target = new URL(base.replace(/\/+$/, '') + '/audio/transcriptions');
  } catch {
- return json({ error: 'The saved API base URL is not valid.' }, 400);
+ return json({ error: 'The AI base URL is not valid.' }, 400);
  }
 
  const headers = {};
- if (saved.apiKey) headers.Authorization = 'Bearer ' + saved.apiKey;
+ if (key) headers.Authorization = 'Bearer ' + key;
  const up = new FormData();
  up.append('file', file, file.name || 'voice.webm');
  up.append('model', model);
