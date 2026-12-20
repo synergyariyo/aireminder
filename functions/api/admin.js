@@ -126,7 +126,6 @@ export async function onRequestPost(context) {
  // action === 'deleteUser': remove an account and its stored data
  if (action === 'deleteUser') {
  if (!target) return json({ error: 'Add the user email.' }, 400);
- if (target === auth.user.email) return json({ error: 'You cannot delete your own admin account.' }, 400);
  let index = [];
  try {
  const raw = await env.REMINDER_KV.get('users:index');
