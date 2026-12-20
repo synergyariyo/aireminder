@@ -1,0 +1,362 @@
+/* AI Reminder Live widget. It is used in the page and inside the floating
+   always-on-top window, so it must not depend on the main styles.css. */
+
+.lw-card {
+  position: fixed;
+  right: 24px;
+  bottom: 96px;
+  z-index: 65;
+  width: min(340px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 12px 10px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background:
+    radial-gradient(360px 200px at 15% 0%, rgba(99, 102, 241, 0.45), transparent 70%),
+    #0d1024;
+  color: #fff;
+  box-shadow: 0 26px 60px -20px rgba(10, 12, 32, 0.75), 0 0 0 1px rgba(79, 70, 229, 0.22);
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-size: 13.5px;
+  line-height: 1.45;
+  text-align: left;
+}
+
+.lw-card *,
+.lw-card *::before,
+.lw-card *::after {
+  box-sizing: border-box;
+}
+
+.lw-card button,
+.lw-card input {
+  font-family: inherit;
+}
+
+.lw-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.lw-logo-wrap {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+
+.lw-logo-btn {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  background: none;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.lw-logo {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  object-fit: cover;
+  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.6);
+}
+
+.lw-logo-ring {
+  position: absolute;
+  inset: -3px;
+  border-radius: 14px;
+  border: 2px solid rgba(129, 140, 248, 0.6);
+  animation: lwPulse 2s ease-out infinite;
+  pointer-events: none;
+}
+
+@keyframes lwPulse {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.8;
+  }
+  100% {
+    transform: scale(1.28);
+    opacity: 0;
+  }
+}
+
+.lw-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.lw-title strong {
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lw-status {
+  font-size: 11.5px;
+  color: #a5b4fc;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lw-status::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 8px #34d399;
+  flex-shrink: 0;
+}
+
+.lw-status.is-speaking::before {
+  background: #22d3ee;
+  box-shadow: 0 0 8px #22d3ee;
+}
+
+.lw-status.is-thinking::before {
+  background: #e879f9;
+  box-shadow: 0 0 8px #e879f9;
+}
+
+.lw-status.is-off::before {
+  background: #94a3b8;
+  box-shadow: none;
+}
+
+.lw-icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.07);
+  color: #e0e7ff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  transition: background 0.15s;
+}
+
+.lw-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.lw-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  max-height: 148px;
+  overflow-y: auto;
+}
+
+.lw-msg {
+  margin: 0;
+  padding: 9px 11px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  color: #eef2ff;
+}
+
+.lw-msg.is-user {
+  align-self: flex-end;
+  max-width: 88%;
+  background: rgba(99, 102, 241, 0.32);
+  border-color: rgba(129, 140, 248, 0.4);
+}
+
+.lw-msg.is-fresh {
+  border-color: rgba(52, 211, 153, 0.65);
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.14);
+  animation: lwFresh 0.5s ease;
+}
+
+@keyframes lwFresh {
+  from {
+    opacity: 0.2;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.lw-hint {
+  font-size: 12px;
+  color: #94a3b8;
+  margin: 2px;
+}
+
+.lw-error {
+  margin: 0;
+  font-size: 11.5px;
+  color: #fecaca;
+  background: rgba(239, 68, 68, 0.16);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  border-radius: 10px;
+  padding: 6px 9px;
+}
+
+.lw-form {
+  display: flex;
+  gap: 6px;
+}
+
+.lw-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-size: 13px;
+  outline: none;
+}
+
+.lw-form input::placeholder {
+  color: #94a3b8;
+}
+
+.lw-form input:focus {
+  border-color: rgba(165, 180, 252, 0.65);
+}
+
+.lw-form button {
+  width: 36px;
+  height: 34px;
+  border-radius: 50%;
+  border: none;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.lw-form button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.lw-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.lw-chip {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e0e7ff;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.lw-chip:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.lw-float {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  justify-content: center;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px dashed rgba(165, 180, 252, 0.45);
+  background: rgba(99, 102, 241, 0.14);
+  color: #c7d2fe;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lw-float:hover {
+  background: rgba(99, 102, 241, 0.26);
+}
+
+/* Floating window (Document Picture-in-Picture) */
+
+html.lw-pip-html,
+html.lw-pip-html body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: #0d1024;
+  overflow: hidden;
+}
+
+body.lw-pip {
+  margin: 0;
+  height: 100vh;
+  background: #0d1024;
+  color: #fff;
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+}
+
+body.lw-pip #lw-root {
+  height: 100%;
+}
+
+body.lw-pip .lw-card {
+  position: static;
+  width: auto;
+  height: 100%;
+  border-radius: 0;
+  border: none;
+  box-shadow: none;
+  overflow: hidden;
+  padding: 10px 11px 9px;
+}
+
+body.lw-pip .lw-thread {
+  flex: 1;
+  max-height: none;
+  justify-content: flex-end;
+}
+
+@media (max-width: 900px) {
+  .lw-card {
+    right: 12px;
+    left: 12px;
+    width: auto;
+    bottom: calc(136px + env(safe-area-inset-bottom));
+    max-height: 48vh;
+    overflow-y: auto;
+  }
+
+  .lw-thread {
+    max-height: 110px;
+  }
+}

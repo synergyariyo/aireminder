@@ -1,0 +1,96 @@
+import { useState, type FormEvent } from 'react';
+import { X } from 'lucide-react';
+import { CATEGORIES, type Cadence, type Category, type Goal } from '../types';
+import type { GoalInput } from '../store';
+import { CADENCE_LABEL, CATEGORY_COLORS } from '../lib/util';
+
+interface Props {
+  goal?: Goal;
+  onClose: () => void;
+  onSave: (input: GoalInput, id?: string) => void;
+}
+
+const CADENCES: Cadence[] = ['daily', 'weekly', 'once'];
+
+export function GoalModal({ goal, onClose, onSave }: Props) {
+  const [title, setTitle] = useState(goal?.title ?? '');
+  const [notes, setNotes] = useState(goal?.notes ?? '');
+  const [cadence, setCadence] = useState<Cadence>(goal?.cadence ?? 'daily');
+  const [category, setCategory] = useState<Category>(goal?.category ?? 'Personal');
+  const [touched, setTouched] = useState(false);
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setTouched(true);
+    if (!title.trim()) return;
+    onSave({ title: title.trim(), notes: notes.trim() || undefined, category, cadence }, goal?.id);
+  };
+
+  return (
+    <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <form className="modal" onSubmit={submit}>
+        <div className="modal-head">
+          <h3>{goal ? 'Edit goal' : 'New goal'}</h3>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
+            <X size={18} />
+          </button>
+        </div>
+
+        <label className="field">
+          <span>Goal</span>
+          <input
+            autoFocus
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="For example: Pray every morning"
+            maxLength={140}
+          />
+          {touched && !title.trim() && <em className="field-error">Please type a goal.</em>}
+        </label>
+
+        <div className="field">
+          <span>How often?</span>
+          <div className="seg">
+            {CADENCES.map((c) => (
+              <button type="button" key={c} className={cadence === c ? 'active' : ''} onClick={() => setCadence(c)}>
+                {CADENCE_LABEL[c]}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="field">
+          <span>Category</span>
+          <div className="chips">
+            {CATEGORIES.map((c) => (
+              <button
+                type="button"
+                key={c}
+                className={`chip cat-chip ${category === c ? 'active' : ''}`}
+                onClick={() => setCategory(c)}
+                style={category === c ? { borderColor: CATEGORY_COLORS[c], color: CATEGORY_COLORS[c] } : undefined}
+              >
+                <span className="cat-dot" style={{ background: CATEGORY_COLORS[c] }} />
+                {c}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <label className="field">
+          <span>Note (optional)</span>
+          <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Why this matters, or a small detail" maxLength={500} />
+        </label>
+
+        <div className="modal-actions">
+          <button type="button" className="btn btn-ghost" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="btn btn-primary">
+            {goal ? 'Save changes' : 'Add goal'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}

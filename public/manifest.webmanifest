@@ -1,0 +1,13 @@
+{
+  "name": "AI Reminder",
+  "short_name": "AI Reminder",
+  "description": "Your AI agent for daily goals, chat, and voice.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f5f6fb",
+  "theme_color": "#4f46e5",
+  "icons": [
+    { "src": "/icon.png", "sizes": "1024x1024", "type": "image/png", "purpose": "any" },
+    { "src": "/icon.png", "sizes": "1024x1024", "type": "image/png", "purpose": "maskable" }
+  ]
+}

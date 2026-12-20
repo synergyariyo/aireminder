@@ -1,0 +1,567 @@
+import { CATEGORIES, type Cadence, type Category, type Checkin, type DocFile, type Goal, type Settings } from '../types';
+import { dayKey, fmtLongDate, greeting, hhmm, parseDay, weekKey } from './date';
+import { dayStreak, goalProgress } from './calc';
+import { CloudError, cloudAi } from './cloud';
+
+export interface ToolCtx {
+  goals: Goal[];
+  checkins: Checkin[];
+  docs: DocFile[];
+  now: Date;
+  runTool: (name: string, args: Record<string, any>) => string;
+}
+
+export interface ChatTurn {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+const DEFAULT_BASE = 'https://api.openai.com/v1';
+
+/** Online when an API key is set, or when a custom endpoint is set (for example a local model). */
+export function isOnline(s: Settings): boolean {
+  const base = (s.apiBaseUrl || '').trim().replace(/\/+$/, '');
+  if (!base) return false;
+  if (s.cloud && s.syncCode) return true;
+  return !!s.apiKey.trim() || base !== DEFAULT_BASE;
+}
+
+function activeGoals(ctx: ToolCtx): Goal[] {
+  return ctx.goals.filter((g) => !g.archived);
+}
+
+function isDoneNow(g: Goal, ctx: ToolCtx): boolean {
+  const mine = ctx.checkins.filter((c) => c.goalId === g.id);
+  const today = dayKey(ctx.now);
+  if (g.cadence === 'daily') return mine.some((c) => c.date === today);
+  if (g.cadence === 'weekly') return mine.some((c) => weekKey(parseDay(c.date)) === weekKey(ctx.now));
+  return mine.length > 0;
+}
+
+export function guessCategory(title: string): Category {
+  const t = title.toLowerCase();
+  if (/(church|bible|pray|prayer|god|jesus|worship|scripture|devotion|fast)/.test(t)) return 'Faith';
+  if (/(gym|workout|exercise|run|walk|water|sleep|diet|health|stretch|yoga|steps|meditat)/.test(t)) return 'Health';
+  if (/(business|client|customer|sales|market|revenue|invoice|product|lead|shop|store|brand)/.test(t)) return 'Business';
+  if (/(read|book|study|learn|course|language|practice|school|exam|skill)/.test(t)) return 'Learning';
+  if (/(save|saving|budget|invest|money|finance|debt|expense|spend)/.test(t)) return 'Finance';
+  return 'Personal';
+}
+
+/* ---------------- Online agent (OpenAI-compatible API) ---------------- */
+
+function goalsSummary(ctx: ToolCtx): string {
+  const active = activeGoals(ctx);
+  if (!active.length) return 'The user has no goals yet.';
+  return (
+    'Current goals:\n' +
+    active
+      .map((g) => {
+        const p = goalProgress(g, ctx.checkins, ctx.now);
+        return `- ${g.title} (${g.cadence}, ${g.category}) — ${p.percent}% complete${p.doneToday ? '; done for now' : ''}`;
+      })
+      .join('\n')
+  );
+}
+
+function docsSummary(ctx: ToolCtx): string {
+  if (!ctx.docs.length) return '';
+  const parts: string[] = [];
+  let budget = 6000;
+  for (const d of ctx.docs.slice(0, 8)) {
+    if (d.text) {
+      const chunk = d.text.slice(0, Math.min(1500, budget));
+      budget -= chunk.length;
+      parts.push(`### Document: ${d.name}\n${chunk}`);
+    } else {
+      parts.push(`### Document: ${d.name} (file type not readable as text)`);
+    }
+    if (budget <= 0) break;
+  }
+  return 'Documents the user uploaded (use them when relevant):\n' + parts.join('\n');
+}
+
+function buildSystemPrompt(settings: Settings, ctx: ToolCtx): string {
+  const lines = [
+    'You are Reminder, the personal AI agent inside the AI Reminder app.',
+    `Today is ${ctx.now.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })} and the time is ${hhmm(ctx.now)}.`,
+    settings.name.trim() ? `The user's name is ${settings.name.trim()}.` : '',
+    'Your job: help the user set goals, plan the day, stay consistent, and celebrate progress. Be warm, clear and brief. Use short paragraphs and short lists.',
+    'You can change the user\'s goals with the provided tools. Use create_goal when the user names a new goal or task. Use complete_goal when the user says they did something. Use list_goals or get_progress to check facts before you answer questions about progress. After a tool call, confirm in one short sentence.',
+    'If the user asks for a plan for today, suggest 2 to 4 concrete actions that fit their goals and the weekday (Sunday is a day for church and rest for many people).',
+    'Keep replies short, because the app can read them aloud.',
+    '',
+    goalsSummary(ctx),
+  ];
+  const docs = docsSummary(ctx);
+  if (docs) lines.push('', docs);
+  return lines.filter((l) => l !== '').join('\n');
+}
+
+const TOOLS = [
+  {
+    type: 'function',
+    function: {
+      name: 'create_goal',
+      description: 'Create a new goal for the user.',
+      parameters: {
+        type: 'object',
+        properties: {
+          title: { type: 'string', description: 'Short goal title, for example "Pray every morning".' },
+          cadence: { type: 'string', enum: ['daily', 'weekly', 'once'], description: 'How often the goal repeats.' },
+          category: { type: 'string', enum: [...CATEGORIES] },
+          notes: { type: 'string', description: 'Optional short note.' },
+        },
+        required: ['title'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'complete_goal',
+      description: 'Mark a goal as done for today (daily goal), for this week (weekly goal), or done at all (one-time goal).',
+      parameters: {
+        type: 'object',
+        properties: { title: { type: 'string', description: 'Goal title or a part of it.' } },
+        required: ['title'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'reopen_goal',
+      description: 'Undo the done mark for today, this week, or a one-time goal.',
+      parameters: {
+        type: 'object',
+        properties: { title: { type: 'string' } },
+        required: ['title'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'delete_goal',
+      description: 'Archive a goal so it no longer shows in the active list.',
+      parameters: {
+        type: 'object',
+        properties: { title: { type: 'string' } },
+        required: ['title'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: { name: 'list_goals', description: 'List the user\'s goals with their progress.', parameters: { type: 'object', properties: {} } },
+  },
+  {
+    type: 'function',
+    function: { name: 'get_progress', description: 'Get today\'s progress, the streak, and progress for each goal.', parameters: { type: 'object', properties: {} } },
+  },
+];
+
+/** Direct browser call, or through Cloudflare when the connection is saved there. */
+async function aiFetch(
+  settings: Settings,
+  path: '/models' | '/chat/completions',
+  init: { method: 'GET' | 'POST'; body?: Record<string, any> }
+): Promise<Response> {
+  if (settings.cloud && settings.syncCode) return cloudAi(settings.syncCode, path, init.body);
+  const base = (settings.apiBaseUrl || '').trim().replace(/\/+$/, '');
+  const headers: Record<string, string> = {};
+  if (settings.apiKey.trim()) headers.Authorization = `Bearer ${settings.apiKey.trim()}`;
+  if (init.body !== undefined) headers['Content-Type'] = 'application/json';
+  return fetch(`${base}${path}`, {
+    method: init.method,
+    headers,
+    body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+  });
+}
+
+function errorDetail(j: any): string {
+  if (typeof j?.error === 'string') return j.error;
+  return j?.error?.message || j?.message || '';
+}
+
+async function callChat(settings: Settings, body: Record<string, any>): Promise<any> {
+  let res: Response;
+  try {
+    res = await aiFetch(settings, '/chat/completions', { method: 'POST', body });
+  } catch (e) {
+    if (e instanceof CloudError) throw e;
+    throw new Error('Network error. Check your internet connection and the API base URL.');
+  }
+  if (!res.ok) {
+    let detail = '';
+    try {
+      detail = errorDetail(await res.json());
+    } catch {
+      /* not JSON */
+    }
+    if (!detail) detail = (await res.text().catch(() => '')).slice(0, 160);
+    if (res.status === 401 || res.status === 403) throw new Error(`The API rejected the key (${res.status}). ${detail}`.trim());
+    if (res.status === 404) throw new Error(`Endpoint not found (404). Check the API base URL and the model name. ${detail}`.trim());
+    if (res.status === 429) throw new Error(`The API is busy or the quota is used up (429). ${detail}`.trim());
+    throw new Error(`AI service error ${res.status}. ${detail}`.trim());
+  }
+  return res.json();
+}
+
+export async function chatWithAgent(
+  settings: Settings,
+  history: ChatTurn[],
+  userText: string,
+  ctx: ToolCtx
+): Promise<{ content: string; offline: boolean }> {
+  if (!isOnline(settings)) return { content: offlineReply(userText, settings, ctx), offline: true };
+  if (!settings.model.trim()) throw new Error('No model name is set. Add one in Settings → AI connection.');
+
+  const messages: any[] = [
+    { role: 'system', content: buildSystemPrompt(settings, ctx) },
+    ...history.slice(-16).map((m) => ({ role: m.role, content: m.content })),
+    { role: 'user', content: userText },
+  ];
+
+  for (let round = 0; round < 5; round++) {
+    const data = await callChat(settings, {
+      model: settings.model.trim(),
+      messages,
+      tools: TOOLS,
+      tool_choice: 'auto',
+      temperature: 0.6,
+    });
+    const msg = data?.choices?.[0]?.message;
+    if (!msg) throw new Error('The AI service returned an empty reply.');
+
+    if (Array.isArray(msg.tool_calls) && msg.tool_calls.length) {
+      messages.push(msg);
+      for (const call of msg.tool_calls) {
+        let args: Record<string, any> = {};
+        try {
+          args = JSON.parse(call.function?.arguments || '{}');
+        } catch {
+          args = {};
+        }
+        let result: string;
+        try {
+          result = ctx.runTool(call.function?.name, args);
+        } catch (e) {
+          result = `Tool error: ${e instanceof Error ? e.message : String(e)}`;
+        }
+        messages.push({ role: 'tool', tool_call_id: call.id, content: result });
+      }
+      continue;
+    }
+    const content = String(msg.content || '').trim();
+    return { content: content || 'Okay.', offline: false };
+  }
+  return { content: 'I did the actions, but I could not write a summary. Please check your goals page.', offline: false };
+}
+
+export async function generateBriefing(settings: Settings, ctx: ToolCtx): Promise<string> {
+  if (!isOnline(settings)) return offlineBriefing(settings, ctx);
+  try {
+    const data = await callChat(settings, {
+      model: settings.model.trim(),
+      messages: [
+        { role: 'system', content: buildSystemPrompt(settings, ctx) },
+        {
+          role: 'user',
+          content:
+            'Give me my start-of-day briefing now. In 4 to 7 short lines: greet me by name, note today\'s weekday and any special focus for the day, list my goals with their status, and end by asking what I want to do today. Keep it warm and short.',
+        },
+      ],
+      temperature: 0.7,
+    });
+    const content = String(data?.choices?.[0]?.message?.content || '').trim();
+    if (content) return content;
+  } catch {
+    /* fall back to the local briefing */
+  }
+  return offlineBriefing(settings, ctx);
+}
+
+export interface ConnectionDraft {
+  apiBaseUrl: string;
+  apiKey: string;
+  model: string;
+  cloud?: boolean;
+  syncCode?: string;
+}
+
+function describeStatus(status: number): string {
+  if (status === 401 || status === 403) return `The API rejected the key (${status}). Check the API key.`;
+  if (status === 429) return 'The API is busy or the quota is used up (429).';
+  return `The endpoint answered with status ${status}. Check the URL and the key.`;
+}
+
+/** Some providers do not have /models. Send one tiny chat message instead. */
+async function pingChat(settings: Settings, model: string): Promise<{ ok: boolean; message: string }> {
+  if (!model) return { ok: false, message: 'The endpoint does not list models (404). Add a model name and test again.' };
+  let res: Response;
+  try {
+    res = await aiFetch(settings, '/chat/completions', {
+      method: 'POST',
+      body: { model, messages: [{ role: 'user', content: 'Reply with OK.' }], max_tokens: 5 },
+    });
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : 'Could not reach the endpoint.' };
+  }
+  if (res.ok) return { ok: true, message: `Connected. Model "${model}" answered.` };
+  let detail = '';
+  try {
+    detail = errorDetail(await res.json());
+  } catch {
+    /* not JSON */
+  }
+  if (res.status === 401 || res.status === 403) return { ok: false, message: `The API rejected the key (${res.status}). ${detail}`.trim() };
+  return { ok: false, message: `The endpoint answered with status ${res.status}. ${detail}`.trim() };
+}
+
+export async function testConnection(draft: ConnectionDraft): Promise<{ ok: boolean; message: string }> {
+  const base = (draft.apiBaseUrl || '').trim().replace(/\/+$/, '');
+  if (!base) return { ok: false, message: 'Add an API base URL first.' };
+  const model = (draft.model || '').trim();
+  const settings = {
+    apiBaseUrl: base,
+    apiKey: (draft.apiKey || '').trim(),
+    model,
+    cloud: !!draft.cloud,
+    syncCode: draft.syncCode || '',
+  } as Settings;
+  try {
+    let res: Response;
+    try {
+      res = await aiFetch(settings, '/models', { method: 'GET' });
+    } catch (e) {
+      if (e instanceof CloudError) return { ok: false, message: e.message };
+      return { ok: false, message: 'Could not reach the endpoint. Check the URL and your internet connection.' };
+    }
+    if (res.status === 404 || res.status === 405) return await pingChat(settings, model);
+    if (!res.ok) return { ok: false, message: describeStatus(res.status) };
+    const data = await res.json().catch(() => null);
+    const ids: string[] = Array.isArray(data?.data)
+      ? data.data.map((m: any) => String(m?.id || '')).filter(Boolean)
+      : [];
+    if (ids.length && model && !ids.includes(model)) {
+      // Some models (for example brewkeg-nano or auto) work but are not in /models. Test with one tiny chat message.
+      const ping = await pingChat(settings, model);
+      if (ping.ok) return ping;
+      return {
+        ok: false,
+        message: `Connected, but the model "${model}" is not in the endpoint list and did not answer. Use one of: ${ids.slice(0, 6).join(', ')}${ids.length > 6 ? ', …' : ''}. ${ping.message}`,
+      };
+    }
+    if (ids.length) {
+      return {
+        ok: true,
+        message: `Connected. ${model ? `Model "${model}" is available` : 'The endpoint answered'} (${ids.length} model${ids.length === 1 ? '' : 's'}).`,
+      };
+    }
+    return { ok: true, message: 'Connected. The endpoint answered.' };
+  } catch {
+    return { ok: false, message: 'Could not reach the endpoint. Check the URL and your internet connection.' };
+  }
+}
+
+/* ---------------- Live mode check-ins ---------------- */
+
+/** A short accountability question for live mode. */
+export async function generateNudge(settings: Settings, ctx: ToolCtx): Promise<string> {
+  if (isOnline(settings) && settings.model.trim()) {
+    try {
+      const data = await callChat(settings, {
+        model: settings.model.trim(),
+        messages: [
+          { role: 'system', content: buildSystemPrompt(settings, ctx) },
+          {
+            role: 'user',
+            content:
+              'Send one short accountability check-in now. Ask about one goal that is not done yet, or praise progress if all goals are done. One or two short sentences. No lists, no markdown.',
+          },
+        ],
+        temperature: 0.8,
+      });
+      const content = String(data?.choices?.[0]?.message?.content || '').trim();
+      if (content) return content;
+    } catch {
+      /* use the local check-in below */
+    }
+  }
+  return offlineNudge(settings, ctx);
+}
+
+export function offlineNudge(settings: Settings, ctx: ToolCtx): string {
+  const name = settings.name.trim();
+  const who = name ? `${name}, ` : '';
+  const active = activeGoals(ctx);
+  if (!active.some((g) => !isDoneNow(g, ctx))) return `${who}well done! You finished all your goals for now. Take a short break.`;
+  const pending = active.filter((g) => !isDoneNow(g, ctx));
+  const g = pending[Math.floor(Math.random() * pending.length)];
+  const prompts = [
+    `quick check-in: did you finish "${g.title}" yet?`,
+    `how is "${g.title}" going? One small step now keeps your streak alive.`,
+    `reminder: "${g.title}" is still open. Do you want to do it now?`,
+  ];
+  return who + prompts[Math.floor(Math.random() * prompts.length)];
+}
+
+/* ---------------- Offline helper (no API key needed) ---------------- */
+
+const HELP = [
+  'I can help with simple requests while I am offline:',
+  '- "What are my goals?"',
+  '- "Add goal: read 10 pages every day"',
+  '- "Done with read 10 pages"',
+  '- "How am I doing?"',
+  '- "Start my day"',
+  'Add your AI API key in Settings to unlock full conversation.',
+].join('\n');
+
+export function offlineBriefing(settings: Settings, ctx: ToolCtx): string {
+  const name = settings.name.trim() || 'friend';
+  const active = activeGoals(ctx);
+  const daily = active.filter((g) => g.cadence === 'daily');
+  const lines: string[] = [];
+  lines.push(`${greeting(ctx.now)}, ${name}. Today is ${fmtLongDate(ctx.now)}.`);
+  if (ctx.now.getDay() === 0) lines.push('It is Sunday. Make room for church and rest today.');
+  if (!active.length) {
+    lines.push('You have no goals yet. Tell me one thing you want to do every day, and I will add it.');
+  } else {
+    const weekCount = ctx.checkins.filter((c) => weekKey(parseDay(c.date)) === weekKey(ctx.now)).length;
+    lines.push(
+      `You have ${active.length} active goal${active.length === 1 ? '' : 's'} and ${weekCount} check-in${weekCount === 1 ? '' : 's'} this week.`
+    );
+    if (daily.length) {
+      lines.push(`Today's focus: ${daily.map((g) => g.title + (isDoneNow(g, ctx) ? ' (done)' : '')).join(', ')}.`);
+    }
+  }
+  lines.push('What are the things you want to do today? Tell me, and I will add them to your plan.');
+  return lines.join('\n');
+}
+
+function titleCase(s: string): string {
+  const t = s.trim();
+  return t ? t[0].toUpperCase() + t.slice(1) : t;
+}
+
+function cleanTitle(raw: string): string {
+  let t = raw.trim().replace(/^["'“”]+|["'“”,.!?]+$/g, '').trim();
+  t = t.replace(/^to\s+/i, '');
+  return t;
+}
+
+function addGoalFromText(rawTitle: string, hint: Cadence | null, ctx: ToolCtx): string {
+  let title = cleanTitle(rawTitle);
+  const lc = title.toLowerCase();
+  let cadence: Cadence = hint || 'daily';
+
+  if (/\b(once a week|every ?week|each week|weekly)\b/.test(lc)) cadence = 'weekly';
+  else if (/\b(every ?day|each day|every (morning|evening|night)|daily)\b/.test(lc)) cadence = 'daily';
+  else if (/^(once|one[- ]time|tomorrow)\b/.test(lc)) {
+    cadence = 'once';
+    title = title.replace(/^(once|one[- ]time|tomorrow)[,\s:-]*/i, '');
+  }
+
+  title = title
+    .replace(/\s*\b(once a week|every ?week|each week|weekly|every ?day|each day|every (morning|evening|night)|daily)\b/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+
+  if (!title) return 'What should the goal be? For example: Add goal: pray every morning';
+  const category = guessCategory(title);
+  return `${ctx.runTool('create_goal', { title: titleCase(title), cadence, category })} You can see it on your dashboard now.`;
+}
+
+export function offlineReply(input: string, settings: Settings, ctx: ToolCtx): string {
+  const raw = input.trim();
+  const lower = raw.toLowerCase();
+  const active = activeGoals(ctx);
+  const name = settings.name.trim();
+
+  if (
+    /^(hi|hello|hey|hi there|hello there|good (morning|afternoon|evening))\b/.test(lower) &&
+    lower.length <= 40 &&
+    !/goal|add|remind|plan|start|brief/.test(lower)
+  ) {
+    return `${greeting(ctx.now)}${name ? ', ' + name : ''}! I am Reminder. I am in offline helper mode now. Add an AI API key in Settings for full conversation. I can still add goals, mark them done, and show your progress. What would you like to do today?`;
+  }
+
+  if (/\b(start my day|start the day|morning briefing|briefing|plan my day|daily plan|morning plan)\b/.test(lower)) {
+    return offlineBriefing(settings, ctx);
+  }
+
+  if (/\b(help|what can you do|commands|how do you work)\b/.test(lower)) return HELP;
+
+  if (
+    /\b(what are my|what's on my|list|show|see|my)\s+(active\s+)?(goals?|targets?|plans?)\b/.test(lower) ||
+    lower === 'goals'
+  ) {
+    if (!active.length) return 'You have no goals yet. Say "Add goal: ..." and I will create one.';
+    return (
+      'Here are your goals:\n' +
+      active
+        .map((g) => {
+          const p = goalProgress(g, ctx.checkins, ctx.now);
+          return `- ${g.title} (${g.cadence}, ${g.category}) — ${p.percent}%${isDoneNow(g, ctx) ? ' ✓ done' : ''}`;
+        })
+        .join('\n')
+    );
+  }
+
+  if (/\b(how am i doing|how's my progress|progress|summary|report|overview|status)\b/.test(lower)) {
+    const daily = active.filter((g) => g.cadence === 'daily');
+    const done = daily.filter((g) => isDoneNow(g, ctx)).length;
+    const streak = dayStreak(ctx.checkins, ctx.now);
+    const lines = [
+      `Today: ${done} of ${daily.length} daily goal${daily.length === 1 ? '' : 's'} done.`,
+      `Streak: ${streak} day${streak === 1 ? '' : 's'} in a row.`,
+    ];
+    for (const g of active) {
+      const p = goalProgress(g, ctx.checkins, ctx.now);
+      lines.push(`- ${g.title}: ${p.percent}%`);
+    }
+    if (!active.length) lines.push('You have no goals yet.');
+    return lines.join('\n');
+  }
+
+  // Add a goal
+  const addMatch = lower.match(
+    /^(?:add|create|new|set)\s+(?:a\s+|an\s+|new\s+)?(?:(daily|weekly|one[- ]time)\s+)?(?:goal|task|reminder|habit)?\s*[:\-]?\s+(.+)$/
+  );
+  if (addMatch && !/^(?:done|it|that|this|me|my|the)\b/.test(addMatch[2])) {
+    const hint: Cadence | null = addMatch[1] === 'weekly' ? 'weekly' : addMatch[1] ? (addMatch[1].startsWith('one') ? 'once' : 'daily') : null;
+    return addGoalFromText(raw.replace(/^(?:add|create|new|set)\s+/i, '').replace(/^.*?(?:goal|task|reminder|habit)\s*[:\-]?\s+/i, ''), hint, ctx);
+  }
+  const remindMatch = raw.match(/^remind me to\s+(.+)$/i);
+  if (remindMatch) return addGoalFromText(remindMatch[1], null, ctx);
+  const wantMatch = raw.match(/^i (?:want|need|plan) to\s+(.+)$/i);
+  if (wantMatch) return addGoalFromText(wantMatch[1], null, ctx);
+  if (/^(add|create|new|set)\b.*\b(goal|task|reminder|habit)\s*$/i.test(lower)) {
+    return 'What should the goal be? For example: Add goal: pray every morning';
+  }
+
+  // Mark a goal done
+  const doneMatch = raw.match(
+    /^(?:i\s+)?(?:have\s+|'ve\s+)?(?:done|did|finished|completed|complete|checked off|mark(?:ed)?)\b(?:\s+(?:with|doing))?\s*[:\-]?\s*(.*)$/i
+  );
+  if (doneMatch) {
+    const target = cleanTitle(doneMatch[1])
+      .replace(/^(?:the\s+|my\s+|a\s+|an\s+)?(?:goal|task)\s+/i, '')
+      .replace(/\s+as\s+done$/i, '')
+      .trim();
+    if (!target) return 'Which goal did you finish? Say "Done with ..." and add the goal name.';
+    const res = ctx.runTool('complete_goal', { title: target });
+    return res.startsWith('No goal matches')
+      ? `I could not find a goal like "${target}". Say "What are my goals?" to see your list.`
+      : res;
+  }
+
+  if (/^(thanks|thank you|great|awesome|well done|nice|cool)\b/.test(lower)) {
+    return `You're welcome${name ? ', ' + name : ''}! Keep going. Small steps every day add up.`;
+  }
+
+  return `I did not catch that. I am in offline helper mode right now.\n\n${HELP}`;
+}
