@@ -38,19 +38,21 @@ npm run build
 
 The output is in `dist/`.
 
-## Deploy to Cloudflare Pages (from GitHub)
+## Deploy to Cloudflare (from GitHub)
 
-1. Push this folder to a GitHub repository.
-2. In Cloudflare, open **Workers & Pages → Create → Pages → Connect to Git** and select the repository.
-3. Settings:
+This folder is a Cloudflare Worker with static assets (`wrangler.toml`, `worker/index.js`).
+
+1. Push this folder to the GitHub repository `synergyariyo/aireminder`.
+2. In Cloudflare, open **Workers & Pages → Create application → From Git repository** and select the repository.
    - Build command: `npm run build`
-   - Build output directory: `dist`
-   - Node version: 18 or newer
-4. In the Pages project, open **Settings → Bindings → Add → KV namespace**.
+   - Deploy command: `npx wrangler deploy`
+3. In the Worker, open **Settings → Bindings → Add → KV namespace**.
    - Variable name: `REMINDER_KV`
    - KV namespace: create one (for example `ai-reminder`) and select it.
-   - Save. The binding is used by the Functions in `functions/api/` on the next deploy.
-5. Deploy again (or push a commit). The app is live at `https://<project>.pages.dev`.
+   - Save and deploy again (or push a commit).
+4. The app is live at `https://aireminder.<your-subdomain>.workers.dev`.
+
+The Worker serves the built app from `dist/` and handles `/api/settings` and `/api/ai` with the code in `functions/api/`. The KV binding is set in the dashboard, not in `wrangler.toml`.
 
 The app has a web manifest and a service worker, so users can install it on the home screen ("Add to Home screen" / "Install app").
 
