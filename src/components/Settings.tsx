@@ -7,6 +7,19 @@ import { getVoices, speak } from '../lib/speech';
 import { notifyPermission, requestNotifyPermission, showNotification, type NotifyPermission } from '../lib/notify';
 import { dayKey } from '../lib/date';
 
+const TIMEZONES: { value: string; label: string }[] = [
+ { value: 'Africa/Lagos', label: 'Africa/Lagos (Nigeria, WAT)' },
+ { value: 'Africa/Accra', label: 'Africa/Accra (Ghana, GMT)' },
+ { value: 'Africa/Nairobi', label: 'Africa/Nairobi (Kenya, EAT)' },
+ { value: 'Africa/Johannesburg', label: 'Africa/Johannesburg (South Africa, SAST)' },
+ { value: 'Africa/Cairo', label: 'Africa/Cairo (Egypt, EET)' },
+ { value: 'Africa/Casablanca', label: 'Africa/Casablanca (Morocco, WEST)' },
+ { value: 'Africa/Khartoum', label: 'Africa/Khartoum (Sudan, CAT)' },
+ { value: 'Africa/Addis_Ababa', label: 'Africa/Addis Ababa (Ethiopia, EAT)' },
+ { value: 'Europe/London', label: 'Europe/London (UK, GMT/BST)' },
+ { value: 'America/New_York', label: 'America/New_York (US East)' },
+];
+
 export function SettingsPage() {
   const { state, updateSettings, importData, resetAll, notify } = useStore();
   const s = state.settings;
@@ -334,10 +347,10 @@ export function SettingsPage() {
           <span className="set-icon">
             <Volume2 size={18} />
           </span>
-          <div>
-            <h3>Voice</h3>
-            <p className="muted">The agent reads its replies aloud. Live mode also listens to you.</p>
-          </div>
+           <div>
+ <h3>Voice</h3>
+ <p className="muted">The agent stays quiet outside Live mode. It only speaks when you turn Live mode on.</p>
+ </div>
           <button
             className={`switch ${s.speakReplies ? 'on' : ''}`}
             role="switch"
@@ -381,11 +394,22 @@ export function SettingsPage() {
           </div>
         </div>
 
-        <div className="set-row">
-          <label className="field grow">
-            <span>Briefing time</span>
-            <input type="time" value={s.briefingTime} onChange={(e) => updateSettings({ briefingTime: e.target.value || '07:00' })} />
-          </label>
+         <div className="set-row">
+ <label className="field grow">
+ <span>Briefing time</span>
+ <input type="time" value={s.briefingTime} onChange={(e) => updateSettings({ briefingTime: e.target.value || '07:00' })} />
+ </label>
+ <label className="field grow">
+ <span>Your time zone</span>
+ <select value={s.timezone} onChange={(e) => updateSettings({ timezone: e.target.value })}>
+ <option value="">Automatic (this device)</option>
+ {TIMEZONES.map((tz) => (
+ <option key={tz.value} value={tz.value}>
+ {tz.label}
+ </option>
+ ))}
+ </select>
+ </label>
           <button className="btn btn-ghost" onClick={() => void enableNotify()} disabled={perm === 'granted' || perm === 'unsupported'}>
             {perm === 'granted' ? 'Notifications are on' : perm === 'unsupported' ? 'Not supported here' : 'Enable notifications'}
           </button>

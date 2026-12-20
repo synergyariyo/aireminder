@@ -23,28 +23,77 @@ export interface DayActivity {
 const DAY_MS = 86400000;
 
 function diffDays(a: Date, b: Date): number {
-  const A = new Date(a.getFullYear(), a.getMonth(), a.getDate()).getTime();
-  const B = new Date(b.getFullYear(), b.getMonth(), b.getDate()).getTime();
-  return Math.round((A - B) / DAY_MS);
+ const A = new Date(a.getFullYear(), a.getMonth(), a.getDate()).getTime();
+ const B = new Date(b.getFullYear(), b.getMonth(), b.getDate()).getTime();
+ return Math.round((A - B) / DAY_MS);
+}
+
+/** Length of one repeat period, in days, for the non-daily/weekly cadences. */
+export function periodDays(goal: Goal): number {
+ if (goal.cadence === 'monthly') return 30;
+ if (goal.cadence === 'yearly') return 365;
+ if (goal.cadence === 'every10years') return 3650;
+ if (goal.cadence === 'custom') return Math.max(1, goal.intervalDays || 7);
+ return 1;
+}
+
+function monthKey(d: Date): string {
+ return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/** Index of the current period, counted from the goal start date. */
+function periodIndex(goal: Goal, d: Date): number {
+ return Math.floor(diffDays(new Date(goal.createdAt), d) / periodDays(goal));
 }
 
 export function goalDoneNow(goal: Goal, checkins: Checkin[], now: Date = new Date()): boolean {
-  const mine = checkins.filter((c) => c.goalId === goal.id);
-  if (goal.cadence === 'daily') return mine.some((c) => c.date === dayKey(now));
-  if (goal.cadence === 'weekly') return mine.some((c) => weekKey(parseDay(c.date)) === weekKey(now));
-  return mine.length > 0;
+ const mine = checkins.filter((c) => c.goalId === goal.id);
+ switch (goal.cadence) {
+ case 'daily':
+ return mine.some((c) => c.date === dayKey(now));
+ case 'weekly':
+ return mine.some((c) => weekKey(parseDay(c.date)) === weekKey(now));
+ case 'monthly':
+ return mine.some((c) => monthKey(parseDay(c.date)) === monthKey(now));
+ case 'yearly':
+ return mine.some((c) => parseDay(c.date).getFullYear() === now.getFullYear());
+ case 'every10years':
+ return mine.some((c) => periodIndex(goal, parseDay(c.date)) === periodIndex(goal, now));
+ case 'custom': {
+ const back = periodDays(goal);
+ const start = dayKey(addDays(now, -back));
+ return mine.some((c) => c.date >= start && c.date <= dayKey(now));
+ }
+ default:
+ return mine.length > 0;
+ }
 }
 
 export function goalProgress(goal: Goal, checkins: Checkin[], now: Date = new Date()): GoalProgress {
   const mine = checkins.filter((c) => c.goalId === goal.id);
   const doneToday = goalDoneNow(goal, checkins, now);
 
-  if (goal.cadence === 'once') {
-    const done = mine.length > 0;
-    return { percent: done ? 100 : 0, doneToday: done, streak: 0, total: mine.length };
-  }
+   if (goal.cadence === 'once') {
+ const done = mine.length > 0;
+ return { percent: done ? 100 : 0, doneToday: done, streak: 0, total: mine.length };
+ }
 
-  if (goal.cadence === 'daily') {
+ if (goal.cadence === 'monthly' || goal.cadence === 'yearly' || goal.cadence === 'every10years' || goal.cadence === 'custom') {
+ const span = periodDays(goal);
+ const cap = goal.cadence === 'custom' ? 30 : goal.cadence === 'monthly' ? 12 : goal.cadence === 'yearly' ? 10 : 3;
+ const elapsed = Math.max(1, Math.floor(diffDays(new Date(goal.createdAt), now) / span) + 1);
+ const window = Math.min(cap, elapsed);
+ const nowIndex = periodIndex(goal, now);
+ const doneIndexes = new Set(mine.map((c) => periodIndex(goal, parseDay(c.date))));
+ let doneInWindow = 0;
+ for (let i = Math.max(0, nowIndex - window + 1); i <= nowIndex; i++) {
+ if (doneIndexes.has(i)) doneInWindow++;
+ }
+ const percent = Math.min(100, Math.round((doneInWindow / window) * 100));
+ return { percent, doneToday, streak: 0, total: mine.length };
+ }
+
+ if (goal.cadence === 'daily') {
     const since = Math.max(0, diffDays(now, new Date(goal.createdAt)));
     const windowDays = Math.min(30, since + 1);
     const startKey = dayKey(addDays(now, -(windowDays - 1)));
@@ -110,11 +159,11 @@ export function activity14(checkins: Checkin[], now: Date = new Date()): DayActi
   return out;
 }
 
-/** Goals shown in the "Today's focus" checklist: daily goals and open one-time goals. */
+/** Goals shown in the "Today's focus" checklist: daily goals and open one-time or custom goals. */
 export function todayItems(goals: Goal[], checkins: Checkin[], now: Date = new Date()): TodayItem[] {
-  const items = goals
-    .filter((g) => !g.archived)
-    .filter((g) => g.cadence === 'daily' || (g.cadence === 'once' && !goalDoneNow(g, checkins, now)))
+ const items = goals
+ .filter((g) => !g.archived)
+ .filter((g) => g.cadence === 'daily' || ((g.cadence === 'once' || g.cadence === 'custom') && !goalDoneNow(g, checkins, now)))
     .map((g) => ({ goal: g, done: goalDoneNow(g, checkins, now) }));
   return [...items.filter((i) => !i.done), ...items.filter((i) => i.done)];
 }

@@ -32,7 +32,12 @@ function cleanGoals(input) {
  title: String(g?.title || '').slice(0, 140),
  notes: g?.notes ? String(g.notes).slice(0, 500) : undefined,
  category: String(g?.category || 'Personal').slice(0, 20),
- cadence: ['daily', 'weekly', 'once'].includes(g?.cadence) ? g.cadence : 'daily',
+ cadence: ['daily', 'weekly', 'monthly', 'yearly', 'every10years', 'custom', 'once'].includes(g?.cadence)
+ ? g.cadence
+ : 'daily',
+ targetDate: /^\d{4}-\d{2}-\d{2}$/.test(g?.targetDate) ? g.targetDate : undefined,
+ targetTime: /^\d{2}:\d{2}$/.test(g?.targetTime) ? g.targetTime : undefined,
+ intervalDays: Number(g?.intervalDays) > 0 ? Math.min(3650, Math.round(Number(g.intervalDays))) : undefined,
  createdAt: Number(g?.createdAt) || Date.now(),
  archived: !!g?.archived,
  })).filter((g) => g.id && g.title);

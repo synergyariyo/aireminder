@@ -1,4 +1,4 @@
-export type Cadence = 'daily' | 'weekly' | 'once';
+export type Cadence = 'daily' | 'weekly' | 'monthly' | 'yearly' | 'every10years' | 'custom' | 'once';
 
 export const CATEGORIES = ['Business', 'Health', 'Faith', 'Learning', 'Finance', 'Personal'] as const;
 export type Category = (typeof CATEGORIES)[number];
@@ -6,13 +6,18 @@ export type Category = (typeof CATEGORIES)[number];
 export type Tab = 'dashboard' | 'goals' | 'chat' | 'docs' | 'settings';
 
 export interface Goal {
-  id: string;
-  title: string;
-  notes?: string;
-  category: Category;
-  cadence: Cadence;
-  createdAt: number;
-  archived?: boolean;
+ id: string;
+ title: string;
+ notes?: string;
+ category: Category;
+ cadence: Cadence;
+ /** Fixed date (YYYY-MM-DD) and time (HH:MM) for this goal, if the user set one. */
+ targetDate?: string;
+ targetTime?: string;
+ /** For the 'custom' cadence: repeat every N days. */
+ intervalDays?: number;
+ createdAt: number;
+ archived?: boolean;
 }
 
 export interface Checkin {
@@ -43,6 +48,8 @@ export interface Settings {
   apiKey: string;
   model: string;
   briefingTime: string;
+  /** IANA time zone name, for example Africa/Lagos. */
+  timezone: string;
   speakReplies: boolean;
   voiceURI: string;
   onboarded: boolean;

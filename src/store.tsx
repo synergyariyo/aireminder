@@ -10,8 +10,8 @@ import {
   type Goal,
   type Settings,
 } from './types';
-import { dayKey, parseDay, weekKey, hhmm } from './lib/date';
-import { goalProgress } from './lib/calc';
+import { dayKey, hhmm } from './lib/date';
+import { goalDoneNow, goalProgress } from './lib/calc';
 import { chatWithAgent, generateBriefing, generateNudge, guessCategory, type ChatTurn, type ToolCtx } from './lib/ai';
 import { loadCloudData, loadCloudSettings, saveCloudData } from './lib/cloud';
 import { speak, stopSpeaking } from './lib/speech';
@@ -24,12 +24,13 @@ const MAX_MESSAGES = 200;
 const MAX_DOC_TOTAL = 100000;
 
 const DEFAULT_SETTINGS: Settings = {
-  name: '',
-  apiBaseUrl: 'https://brewkeg.dev/v1',
-  apiKey: '',
-  model: 'brewkeg-nano',
-  briefingTime: '07:00',
-  speakReplies: true,
+ name: '',
+ apiBaseUrl: 'https://brewkeg.dev/v1',
+ apiKey: '',
+ model: 'brewkeg-nano',
+ briefingTime: '07:00',
+ timezone: '',
+ speakReplies: true,
   voiceURI: '',
   onboarded: false,
   syncCode: '',
@@ -77,10 +78,13 @@ function loadState(): AppState {
 }
 
 export interface GoalInput {
-  title: string;
-  notes?: string;
-  category: Category;
-  cadence: Cadence;
+ title: string;
+ notes?: string;
+ category: Category;
+ cadence: Cadence;
+ targetDate?: string;
+ targetTime?: string;
+ intervalDays?: number;
 }
 
 export interface Popup {
@@ -285,14 +289,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const addGoal = useCallback(
     (input: GoalInput): Goal => {
-      const goal: Goal = {
-        id: uid(),
-        title: input.title.trim().slice(0, 140),
-        notes: input.notes?.trim() || undefined,
-        category: input.category,
-        cadence: input.cadence,
-        createdAt: Date.now(),
-      };
+       const goal: Goal = {
+ id: uid(),
+ title: input.title.trim().slice(0, 140),
+ notes: input.notes?.trim() || undefined,
+ category: input.category,
+ cadence: input.cadence,
+ targetDate: /^\d{4}-\d{2}-\d{2}$/.test(input.targetDate || '') ? input.targetDate : undefined,
+ targetTime: /^\d{2}:\d{2}$/.test(input.targetTime || '') ? input.targetTime : undefined,
+ intervalDays: input.cadence === 'custom' ? Math.max(1, Math.min(3650, Number(input.intervalDays) || 7)) : undefined,
+ createdAt: Date.now(),
+ };
       apply((s) => ({ ...s, goals: [goal, ...s.goals] }));
       return goal;
     },
@@ -332,9 +339,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (!goal) return 'removed';
       const mine = stateRef.current.checkins.filter((c) => c.goalId === goalId);
       let existing: Checkin | undefined;
-      if (goal.cadence === 'daily') existing = mine.find((c) => c.date === today);
-      else if (goal.cadence === 'weekly') existing = mine.find((c) => weekKey(parseDay(c.date)) === weekKey(now));
-      else existing = [...mine].sort((a, b) => b.date.localeCompare(a.date))[0];
+      if (goalDoneNow(goal, stateRef.current.checkins, now)) {
+      // Undo the most recent check-in for this goal.
+      existing = [...mine].sort((a, b) => b.date.localeCompare(a.date))[0];
+      }
 
       if (existing) {
         apply((s) => ({ ...s, checkins: s.checkins.filter((c) => c !== existing) }));
@@ -391,53 +399,47 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         case 'create_goal': {
           const title = String(args.title || '').trim();
           if (!title) return 'Error: title is required.';
-          const cadence: Cadence = ['daily', 'weekly', 'once'].includes(args.cadence) ? args.cadence : 'daily';
+          const cadence: Cadence = ['daily', 'weekly', 'monthly', 'yearly', 'every10years', 'custom', 'once'].includes(args.cadence)
+ ? args.cadence
+ : 'daily';
           const category: Category = (CATEGORIES as readonly string[]).includes(args.category)
             ? (args.category as Category)
             : guessCategory(title);
-          const goal: Goal = {
-            id: uid(),
-            title: title.slice(0, 140),
-            notes: args.notes ? String(args.notes).slice(0, 500) : undefined,
-            category,
-            cadence,
-            createdAt: Date.now(),
-          };
-          apply((s) => ({ ...s, goals: [goal, ...s.goals] }));
-          return `Created goal "${goal.title}" (${cadence}, ${category}).`;
+           const targetDate = /^\d{4}-\d{2}-\d{2}$/.test(String(args.targetDate || '')) ? String(args.targetDate) : undefined;
+ const targetTime = /^\d{2}:\d{2}$/.test(String(args.targetTime || '')) ? String(args.targetTime) : undefined;
+ const goal: Goal = {
+ id: uid(),
+ title: title.slice(0, 140),
+ notes: args.notes ? String(args.notes).slice(0, 500) : undefined,
+ category,
+ cadence,
+ targetDate,
+ targetTime,
+ intervalDays: cadence === 'custom' ? Math.max(1, Math.min(3650, Number(args.intervalDays) || 7)) : undefined,
+ createdAt: Date.now(),
+ };
+ apply((s) => ({ ...s, goals: [goal, ...s.goals] }));
+ const timer = targetDate ? ` Target: ${targetDate}${targetTime ? ' ' + targetTime : ''}.` : '';
+ return `Created goal "${goal.title}" (${cadence}, ${category}).${timer}`;
         }
         case 'complete_goal': {
           const q = String(args.title || '').trim();
           const goal = findGoal(cur.goals, q);
           if (!goal) return `No goal matches "${q}".`;
-          const mine = cur.checkins.filter((c) => c.goalId === goal.id);
-          const already =
-            goal.cadence === 'once'
-              ? mine.length > 0
-              : goal.cadence === 'weekly'
-                ? mine.some((c) => weekKey(parseDay(c.date)) === weekKey(now))
-                : mine.some((c) => c.date === today);
-          if (already) {
-            const span = goal.cadence === 'weekly' ? 'this week' : goal.cadence === 'once' ? 'already' : 'today';
-            return `"${goal.title}" is already marked done for ${span}.`;
-          }
-          apply((s) => ({ ...s, checkins: [...s.checkins, { goalId: goal.id, date: today }] }));
-          if (goal.cadence === 'weekly') return `Marked "${goal.title}" as done for this week.`;
-          if (goal.cadence === 'once') return `Marked "${goal.title}" as done.`;
-          return `Marked "${goal.title}" as done for today.`;
+           const already = goalDoneNow(goal, cur.checkins, now);
+ if (already) {
+ return `"${goal.title}" is already marked done for now.`;
+ }
+ apply((s) => ({ ...s, checkins: [...s.checkins, { goalId: goal.id, date: today }] }));
+ return `Marked "${goal.title}" as done.`;
         }
         case 'reopen_goal': {
           const q = String(args.title || '').trim();
           const goal = findGoal(cur.goals, q);
           if (!goal) return `No goal matches "${q}".`;
-          const mine = cur.checkins.filter((c) => c.goalId === goal.id);
-          const target =
-            goal.cadence === 'weekly'
-              ? mine.find((c) => weekKey(parseDay(c.date)) === weekKey(now))
-              : goal.cadence === 'once'
-                ? [...mine].sort((a, b) => b.date.localeCompare(a.date))[0]
-                : mine.find((c) => c.date === today);
-          if (!target) return `"${goal.title}" is not marked done.`;
+           const mine = cur.checkins.filter((c) => c.goalId === goal.id);
+ const target = [...mine].sort((a, b) => b.date.localeCompare(a.date))[0];
+ if (!target) return `"${goal.title}" is not marked done.`;
           apply((s) => ({ ...s, checkins: s.checkins.filter((c) => c !== target) }));
           return `Reopened "${goal.title}".`;
         }
@@ -517,9 +519,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       try {
         const res = await chatWithAgent(settings, history, text, buildCtx());
         const msg: ChatMessage = { id: uid(), role: 'assistant', content: res.content, ts: Date.now() };
-        apply((s) => ({ ...s, messages: [...s.messages, msg].slice(-MAX_MESSAGES) }));
-        if (settings.speakReplies) speak(res.content, { voiceURI: settings.voiceURI });
-      } catch (e) {
+         apply((s) => ({ ...s, messages: [...s.messages, msg].slice(-MAX_MESSAGES) }));
+ // Only speak while live mode is on, so the app stays quiet outside live mode.
+ if (settings.speakReplies && stateRef.current.live) speak(res.content, { voiceURI: settings.voiceURI });
+ } catch (e) {
         const detail = e instanceof Error ? e.message : 'Unknown error';
         const msg: ChatMessage = {
           id: uid(),
@@ -548,7 +551,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const msg: ChatMessage = { id: uid(), role: 'assistant', content: text, ts: Date.now() };
         apply((s) => ({ ...s, messages: [...s.messages, msg].slice(-MAX_MESSAGES) }));
         setPopup({ id: uid(), text, auto });
-        if (settings.speakReplies) speak(text, { voiceURI: settings.voiceURI });
+        // Briefings are silent outside live mode; the popup and notification still show.
+        if (settings.speakReplies && stateRef.current.live) speak(text, { voiceURI: settings.voiceURI });
         if (auto) showNotification('AI Reminder: start your day', text);
       } finally {
         briefingRef.current = false;

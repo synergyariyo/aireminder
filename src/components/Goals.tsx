@@ -2,18 +2,22 @@ import { useState } from 'react';
 import { Archive, ArchiveRestore, Check, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useStore, type GoalInput } from '../store';
 import { goalProgress } from '../lib/calc';
-import { CADENCE_LABEL, CATEGORY_COLORS } from '../lib/util';
+import { CADENCE_LABEL, CADENCE_SPAN, CATEGORY_COLORS } from '../lib/util';
 import type { Cadence, Goal } from '../types';
 import { GoalModal } from './GoalModal';
 
 type Filter = 'all' | Cadence | 'archived';
 
 const FILTERS: { id: Filter; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'daily', label: 'Daily' },
-  { id: 'weekly', label: 'Weekly' },
-  { id: 'once', label: 'One-time' },
-  { id: 'archived', label: 'Archived' },
+ { id: 'all', label: 'All' },
+ { id: 'daily', label: 'Daily' },
+ { id: 'weekly', label: 'Weekly' },
+ { id: 'monthly', label: 'Monthly' },
+ { id: 'yearly', label: 'Yearly' },
+ { id: 'every10years', label: '10-year' },
+ { id: 'custom', label: 'Custom' },
+ { id: 'once', label: 'One-time' },
+ { id: 'archived', label: 'Archived' },
 ];
 
 export function Goals() {
@@ -24,13 +28,17 @@ export function Goals() {
   const now = new Date();
   const { goals, checkins } = state;
 
-  const counts: Record<Filter, number> = {
-    all: goals.filter((g) => !g.archived).length,
-    daily: goals.filter((g) => !g.archived && g.cadence === 'daily').length,
-    weekly: goals.filter((g) => !g.archived && g.cadence === 'weekly').length,
-    once: goals.filter((g) => !g.archived && g.cadence === 'once').length,
-    archived: goals.filter((g) => g.archived).length,
-  };
+   const counts: Record<Filter, number> = {
+ all: goals.filter((g) => !g.archived).length,
+ daily: goals.filter((g) => !g.archived && g.cadence === 'daily').length,
+ weekly: goals.filter((g) => !g.archived && g.cadence === 'weekly').length,
+ monthly: goals.filter((g) => !g.archived && g.cadence === 'monthly').length,
+ yearly: goals.filter((g) => !g.archived && g.cadence === 'yearly').length,
+ every10years: goals.filter((g) => !g.archived && g.cadence === 'every10years').length,
+ custom: goals.filter((g) => !g.archived && g.cadence === 'custom').length,
+ once: goals.filter((g) => !g.archived && g.cadence === 'once').length,
+ archived: goals.filter((g) => g.archived).length,
+ };
 
   const shown = goals.filter((g) => {
     if (filter === 'archived') return !!g.archived;
@@ -163,24 +171,17 @@ export function Goals() {
                   <div className="bar">
                     <div className="bar-fill" style={{ width: `${p.percent}%`, background: color }} />
                   </div>
-                  <span className="muted small">
-                    {g.cadence === 'daily' && `${p.streak} day streak · `}
-                    {p.total} check-in{p.total === 1 ? '' : 's'} total
-                  </span>
+                   <span className="muted small">
+ {g.cadence === 'daily' && `${p.streak} day streak · `}
+ {g.targetDate && `Due ${g.targetDate}${g.targetTime ? ' ' + g.targetTime : ''} · `}
+ {p.total} check-in{p.total === 1 ? '' : 's'} total
+ </span>
                 </div>
 
                 {!g.archived && (
                   <button className={`btn btn-block ${p.doneToday ? 'btn-done' : 'btn-soft'}`} onClick={() => check(g)}>
                     <Check size={16} />
-                    {p.doneToday
-                      ? g.cadence === 'once'
-                        ? 'Done'
-                        : g.cadence === 'weekly'
-                          ? 'Done this week'
-                          : 'Done today'
-                      : g.cadence === 'weekly'
-                        ? 'Mark done this week'
-                        : 'Mark done today'}
+                     {p.doneToday ? 'Done' : `Mark done ${CADENCE_SPAN[g.cadence] || 'now'}`}
                   </button>
                 )}
               </article>

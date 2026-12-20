@@ -63,6 +63,7 @@ export function cleanSettings(input) {
     apiKey: str(s.apiKey, 400),
     model: str(s.model, 100),
     briefingTime: /^\d{2}:\d{2}$/.test(s.briefingTime) ? s.briefingTime : '07:00',
+    timezone: str(s.timezone, 60),
     speakReplies: s.speakReplies !== false,
     voiceURI: str(s.voiceURI, 200),
     updatedAt: Date.now(),

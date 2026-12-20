@@ -1,6 +1,6 @@
 import { CATEGORIES, type Cadence, type Category, type Checkin, type DocFile, type Goal, type Settings } from '../types';
-import { dayKey, fmtLongDate, greeting, hhmm, parseDay, weekKey } from './date';
-import { dayStreak, goalProgress } from './calc';
+import { fmtLongDate, greeting, hhmm, parseDay, weekKey } from './date';
+import { dayStreak, goalDoneNow, goalProgress } from './calc';
 import { CloudError, cloudAi } from './cloud';
 
 export interface ToolCtx {
@@ -31,11 +31,7 @@ function activeGoals(ctx: ToolCtx): Goal[] {
 }
 
 function isDoneNow(g: Goal, ctx: ToolCtx): boolean {
-  const mine = ctx.checkins.filter((c) => c.goalId === g.id);
-  const today = dayKey(ctx.now);
-  if (g.cadence === 'daily') return mine.some((c) => c.date === today);
-  if (g.cadence === 'weekly') return mine.some((c) => weekKey(parseDay(c.date)) === weekKey(ctx.now));
-  return mine.length > 0;
+ return goalDoneNow(g, ctx.checkins, ctx.now);
 }
 
 export function guessCategory(title: string): Category {
@@ -86,9 +82,14 @@ function buildSystemPrompt(settings: Settings, ctx: ToolCtx): string {
     'You are Reminder, the personal AI agent inside the AI Reminder app.',
     `Today is ${ctx.now.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })} and the time is ${hhmm(ctx.now)}.`,
     settings.name.trim() ? `The user's name is ${settings.name.trim()}.` : '',
+ settings.timezone.trim()
+ ? `The user's time zone is ${settings.timezone.trim()}. Use it for all dates, times and reminders.`
+ : 'The user has not set a time zone yet. Ask them which time zone they use (for example Africa/Lagos for Nigerian time) and remind them they can set it in Settings.',
     'Your job: help the user set goals, plan the day, stay consistent, and celebrate progress. Be warm, clear and brief. Use short paragraphs and short lists.',
     'You can change the user\'s goals with the provided tools. Use create_goal when the user names a new goal or task. Use complete_goal when the user says they did something. Use list_goals or get_progress to check facts before you answer questions about progress. After a tool call, confirm in one short sentence.',
     'If the user asks for a plan for today, suggest 2 to 4 concrete actions that fit their goals and the weekday (Sunday is a day for church and rest for many people).',
+ 'When the user names a new goal or task and did not say when it should happen, ask for the time frame: every day, every week, every month, every year, every 10 years, a custom repeat, or one-time with a fixed date and time. Also ask what time of day they want it, if useful. Do not create the goal until the time frame is clear.',
+ 'Do the extraction work professionally and completely: read everything the user sends, pull out every goal, date and detail, and confirm what you saved.',
     'Keep replies short, because the app can read them aloud.',
     '',
     goalsSummary(ctx),
@@ -103,12 +104,15 @@ const TOOLS = [
     type: 'function',
     function: {
       name: 'create_goal',
-      description: 'Create a new goal for the user.',
+      description: 'Create a new goal for the user. Ask for the time frame first if the user did not say how often or when it should happen.',
       parameters: {
         type: 'object',
         properties: {
           title: { type: 'string', description: 'Short goal title, for example "Pray every morning".' },
-          cadence: { type: 'string', enum: ['daily', 'weekly', 'once'], description: 'How often the goal repeats.' },
+          cadence: { type: 'string', enum: ['daily', 'weekly', 'monthly', 'yearly', 'every10years', 'custom', 'once'], description: 'How often the goal repeats.' },
+          targetDate: { type: 'string', description: 'Optional fixed date, format YYYY-MM-DD.' },
+          targetTime: { type: 'string', description: 'Optional fixed time, format HH:MM (24h).' },
+          intervalDays: { type: 'number', description: 'For cadence=custom: repeat every N days.' },
           category: { type: 'string', enum: [...CATEGORIES] },
           notes: { type: 'string', description: 'Optional short note.' },
         },
@@ -454,25 +458,31 @@ function cleanTitle(raw: string): string {
 }
 
 function addGoalFromText(rawTitle: string, hint: Cadence | null, ctx: ToolCtx): string {
-  let title = cleanTitle(rawTitle);
-  const lc = title.toLowerCase();
-  let cadence: Cadence = hint || 'daily';
+ let title = cleanTitle(rawTitle);
+ const lc = title.toLowerCase();
+ let cadence: Cadence = hint || 'daily';
 
-  if (/\b(once a week|every ?week|each week|weekly)\b/.test(lc)) cadence = 'weekly';
-  else if (/\b(every ?day|each day|every (morning|evening|night)|daily)\b/.test(lc)) cadence = 'daily';
-  else if (/^(once|one[- ]time|tomorrow)\b/.test(lc)) {
-    cadence = 'once';
-    title = title.replace(/^(once|one[- ]time|tomorrow)[,\s:-]*/i, '');
-  }
+ if (/\bevery ?10 ?years?\b|\bten[- ]year\b/.test(lc)) cadence = 'every10years';
+ else if (/\b(once a month|every ?month|each month|monthly)\b/.test(lc)) cadence = 'monthly';
+ else if (/\b(once a year|every ?year|each year|annually|yearly)\b/.test(lc)) cadence = 'yearly';
+ else if (/\b(once a week|every ?week|each week|weekly)\b/.test(lc)) cadence = 'weekly';
+ else if (/\b(every ?day|each day|every (morning|evening|night)|daily)\b/.test(lc)) cadence = 'daily';
+ else if (/^(once|one[- ]time|tomorrow)\b/.test(lc)) {
+ cadence = 'once';
+ title = title.replace(/^(once|one[- ]time|tomorrow)[,\s:-]*/i, '');
+ }
 
-  title = title
-    .replace(/\s*\b(once a week|every ?week|each week|weekly|every ?day|each day|every (morning|evening|night)|daily)\b/gi, '')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
+ title = title
+ .replace(
+ /\s*\b(every ?10 ?years?|ten[- ]year|once a (week|month|year)|every ?(week|month|year)|each (week|month|year)|annually|yearly|weekly|monthly|daily|every ?day|each day|every (morning|evening|night))\b/gi,
+ ''
+ )
+ .replace(/\s{2,}/g, ' ')
+ .trim();
 
-  if (!title) return 'What should the goal be? For example: Add goal: pray every morning';
-  const category = guessCategory(title);
-  return `${ctx.runTool('create_goal', { title: titleCase(title), cadence, category })} You can see it on your dashboard now.`;
+ if (!title) return 'What should the goal be? For example: Add goal: pray every morning';
+ const category = guessCategory(title);
+ return `${ctx.runTool('create_goal', { title: titleCase(title), cadence, category })} You can see it on your dashboard now.`;
 }
 
 export function offlineReply(input: string, settings: Settings, ctx: ToolCtx): string {

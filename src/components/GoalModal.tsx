@@ -10,21 +10,38 @@ interface Props {
   onSave: (input: GoalInput, id?: string) => void;
 }
 
-const CADENCES: Cadence[] = ['daily', 'weekly', 'once'];
+const CADENCES: Cadence[] = ['daily', 'weekly', 'monthly', 'yearly', 'every10years', 'custom', 'once'];
 
 export function GoalModal({ goal, onClose, onSave }: Props) {
-  const [title, setTitle] = useState(goal?.title ?? '');
-  const [notes, setNotes] = useState(goal?.notes ?? '');
-  const [cadence, setCadence] = useState<Cadence>(goal?.cadence ?? 'daily');
-  const [category, setCategory] = useState<Category>(goal?.category ?? 'Personal');
-  const [touched, setTouched] = useState(false);
+ const [title, setTitle] = useState(goal?.title ?? '');
+ const [notes, setNotes] = useState(goal?.notes ?? '');
+ const [cadence, setCadence] = useState<Cadence>(goal?.cadence ?? 'daily');
+ const [category, setCategory] = useState<Category>(goal?.category ?? 'Personal');
+ const [targetDate, setTargetDate] = useState(goal?.targetDate ?? '');
+ const [targetTime, setTargetTime] = useState(goal?.targetTime ?? '');
+ const [intervalDays, setIntervalDays] = useState(String(goal?.intervalDays ?? 14));
+ const [touched, setTouched] = useState(false);
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    setTouched(true);
-    if (!title.trim()) return;
-    onSave({ title: title.trim(), notes: notes.trim() || undefined, category, cadence }, goal?.id);
-  };
+ const needsTimer = cadence === 'once' || cadence === 'custom';
+ const days = Math.max(1, Math.min(3650, Number(intervalDays) || 1));
+
+ const submit = (e: FormEvent) => {
+ e.preventDefault();
+ setTouched(true);
+ if (!title.trim()) return;
+ onSave(
+ {
+ title: title.trim(),
+ notes: notes.trim() || undefined,
+ category,
+ cadence,
+ targetDate: targetDate || undefined,
+ targetTime: targetTime || undefined,
+ intervalDays: cadence === 'custom' ? days : undefined,
+ },
+ goal?.id
+ );
+ };
 
   return (
     <div className="modal-back" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -59,8 +76,32 @@ export function GoalModal({ goal, onClose, onSave }: Props) {
           </div>
         </div>
 
-        <div className="field">
-          <span>Category</span>
+         {cadence === 'custom' && (
+ <label className="field">
+ <span>Repeat every how many days?</span>
+ <input
+ type="number"
+ min={1}
+ max={3650}
+ value={intervalDays}
+ onChange={(e) => setIntervalDays(e.target.value)}
+ placeholder="14"
+ />
+ </label>
+ )}
+
+ {(needsTimer || cadence !== 'daily') && (
+ <div className="field">
+ <span>{needsTimer ? 'Fixed date and time for this goal' : 'Timer (optional: fixed date and time)'}</span>
+ <div className="seg" style={{ gap: 8 }}>
+ <input type="date" value={targetDate} onChange={(e) => setTargetDate(e.target.value)} aria-label="Target date" />
+ <input type="time" value={targetTime} onChange={(e) => setTargetTime(e.target.value)} aria-label="Target time" />
+ </div>
+ </div>
+ )}
+
+ <div className="field">
+ <span>Category</span>
           <div className="chips">
             {CATEGORIES.map((c) => (
               <button

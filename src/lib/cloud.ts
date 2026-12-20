@@ -58,6 +58,7 @@ function cloudSettings(pub: any, code: string): Settings {
     apiKey: '',
     model: typeof pub?.model === 'string' ? pub.model : '',
     briefingTime: typeof pub?.briefingTime === 'string' ? pub.briefingTime : '07:00',
+    timezone: typeof pub?.timezone === 'string' ? pub.timezone : '',
     speakReplies: pub?.speakReplies !== false,
     voiceURI: typeof pub?.voiceURI === 'string' ? pub.voiceURI : '',
     onboarded: false,
@@ -75,6 +76,7 @@ export async function saveCloudSettings(code: string, draft: Partial<Settings>):
     apiKey: draft.apiKey ?? '',
     model: draft.model ?? '',
     briefingTime: draft.briefingTime || '07:00',
+    timezone: draft.timezone ?? '',
     speakReplies: draft.speakReplies !== false,
     voiceURI: draft.voiceURI ?? '',
   });

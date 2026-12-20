@@ -20,7 +20,22 @@ export const CATEGORY_COLORS: Record<Category, string> = {
 };
 
 export const CADENCE_LABEL: Record<string, string> = {
-  daily: 'Every day',
-  weekly: 'Every week',
-  once: 'One-time',
+ daily: 'Every day',
+ weekly: 'Every week',
+ monthly: 'Every month',
+ yearly: 'Every year',
+ every10years: 'Every 10 years',
+ custom: 'Custom repeat',
+ once: 'One-time',
+};
+
+/** What "done" covers for each cadence. */
+export const CADENCE_SPAN: Record<string, string> = {
+ daily: 'today',
+ weekly: 'this week',
+ monthly: 'this month',
+ yearly: 'this year',
+ every10years: 'in this 10-year period',
+ custom: 'for this period',
+ once: 'already',
 };
