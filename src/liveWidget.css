@@ -360,3 +360,55 @@ body.lw-pip .lw-thread {
     max-height: 110px;
   }
 }
+
+/* Minimized live mode: a small floating dot that keeps listening. */
+.lw-mini {
+ position: fixed;
+ right: 18px;
+ bottom: 108px;
+ z-index: 65;
+ width: 54px;
+ height: 54px;
+ border-radius: 50%;
+ border: 1px solid rgba(255, 255, 255, 0.18);
+ background: rgba(17, 24, 39, 0.92);
+ box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+ cursor: pointer;
+ display: grid;
+ place-items: center;
+ padding: 0;
+}
+
+.lw-mini-img {
+ width: 34px;
+ height: 34px;
+ border-radius: 50%;
+}
+
+.lw-mini-ring {
+ position: absolute;
+ inset: -4px;
+ border-radius: 50%;
+ border: 2px solid transparent;
+ pointer-events: none;
+}
+
+.lw-mini-ring.is-on {
+ border-color: rgba(74, 222, 128, 0.75);
+ animation: lw-mini-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes lw-mini-pulse {
+ 0%, 100% { transform: scale(1); opacity: 0.9; }
+ 50% { transform: scale(1.12); opacity: 0.45; }
+}
+
+body.lw-pip .lw-mini {
+ position: static;
+ margin: auto;
+}
+
+body.lw-pip {
+ display: grid;
+ place-items: center;
+}

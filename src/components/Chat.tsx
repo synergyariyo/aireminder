@@ -1,18 +1,29 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowUp, Eraser, Mic, MicOff, Sparkles } from 'lucide-react';
+import { ArrowUp, AudioLines, Eraser, Globe, Mic, MicOff, Paperclip, Sparkles, Square, X } from 'lucide-react';
 import { useStore } from '../store';
 import { isOnline } from '../lib/ai';
 import { createRecognizer, type Recognizer } from '../lib/speech';
+import { fileToDoc } from '../lib/docs';
+import { cloudReadUrl, cloudTranscribe } from '../lib/cloud';
 import { RichText } from './RichText';
+import type { DocFile } from '../types';
 
 const SUGGESTIONS = ['Start my day', 'What are my goals?', 'How am I doing?', 'Add goal: exercise for 30 minutes every day'];
 
 export function Chat() {
-  const { state, sendMessage, isBusy, clearChat, setLive, notify } = useStore();
-  const [input, setInput] = useState('');
-  const [listening, setListening] = useState(false);
-  const recRef = useRef<Recognizer | null>(null);
-  const endRef = useRef<HTMLDivElement | null>(null);
+ const { state, sendMessage, isBusy, clearChat, setLive, notify, addDoc } = useStore();
+ const [input, setInput] = useState('');
+ const [listening, setListening] = useState(false);
+ const recRef = useRef<Recognizer | null>(null);
+ const endRef = useRef<HTMLDivElement | null>(null);
+ const fileRef = useRef<HTMLInputElement | null>(null);
+ const [siteOpen, setSiteOpen] = useState(false);
+ const [siteUrl, setSiteUrl] = useState('');
+ const [siteQ, setSiteQ] = useState('');
+ const [siteBusy, setSiteBusy] = useState(false);
+ const [recording, setRecording] = useState(false);
+ const recorderRef = useRef<MediaRecorder | null>(null);
+ const chunksRef = useRef<Blob[]>([]);
 
   const online = isOnline(state.settings);
   const name = state.settings.name.trim();
@@ -54,6 +65,98 @@ export function Chat() {
       return;
     }
     recRef.current.start();
+  };
+
+  /* ---------- Document upload ---------- */
+  const onFiles = async (files: FileList | null) => {
+  if (!files?.length) return;
+  for (const file of Array.from(files)) {
+  try {
+  const doc = await fileToDoc(file);
+  addDoc(doc);
+  notify(`“${doc.name}” is attached. Ask me anything about it.`);
+  } catch (e) {
+  notify(e instanceof Error ? e.message : `Could not read ${file.name}.`);
+  }
+  }
+  if (fileRef.current) fileRef.current.value = '';
+  };
+
+  /* ---------- Read a website ---------- */
+  const readSite = async (e?: FormEvent) => {
+  e?.preventDefault();
+  const url = siteUrl.trim();
+  if (!url || siteBusy) return;
+  setSiteBusy(true);
+  try {
+  const page = await cloudReadUrl(url);
+  const doc: DocFile = {
+  id: `${Date.now()}-web`,
+  name: page.title.slice(0, 80) || url,
+  size: page.text.length,
+  kind: 'text',
+  text: page.text.slice(0, 20000),
+  addedAt: Date.now(),
+  };
+  addDoc(doc);
+  const q = siteQ.trim() || 'Summarize this page for me.';
+  setSiteOpen(false);
+  setSiteUrl('');
+  setSiteQ('');
+  await sendMessage(`I just read the webpage “${doc.name}” (${url}). It is now in my documents. ${q}`);
+  } catch (err) {
+  notify(err instanceof Error ? err.message : 'The website could not be read.');
+  } finally {
+  setSiteBusy(false);
+  }
+  };
+
+  /* ---------- Voice note ---------- */
+  const toggleRecording = async () => {
+  if (recording) {
+  recorderRef.current?.stop();
+  return;
+  }
+  const code = state.settings.syncCode;
+  if (!code) {
+  notify('Voice notes need the connection saved in Cloudflare. Open Settings and tap “Save in Cloudflare”.');
+  return;
+  }
+  if (typeof MediaRecorder === 'undefined') {
+  notify('Recording is not supported in this browser. Use the mic button to dictate instead.');
+  return;
+  }
+  try {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  const rec = new MediaRecorder(stream);
+  chunksRef.current = [];
+  rec.ondataavailable = (e) => {
+  if (e.data.size) chunksRef.current.push(e.data);
+  };
+  rec.onstop = () => {
+  stream.getTracks().forEach((t) => t.stop());
+  setRecording(false);
+  const blob = new Blob(chunksRef.current, { type: rec.mimeType || 'audio/webm' });
+  if (blob.size < 1500) {
+  notify('That recording was too short.');
+  return;
+  }
+  void (async () => {
+  try {
+  notify('Transcribing your voice note…');
+  const text = await cloudTranscribe(code, blob);
+  await sendMessage(text);
+  } catch (err) {
+  notify(err instanceof Error ? err.message : 'The voice note could not be transcribed.');
+  }
+  })();
+  };
+  rec.start();
+  recorderRef.current = rec;
+  setRecording(true);
+  } catch {
+  notify('The microphone is blocked. Allow it in your browser settings.');
+  }
   };
 
   return (
@@ -125,10 +228,44 @@ export function Chat() {
           <div ref={endRef} />
         </div>
 
-        <form className="composer" onSubmit={submit}>
-          <button type="button" className={`icon-btn ${listening ? 'is-rec' : ''}`} onClick={toggleMic} title="Voice input">
-            {listening ? <MicOff size={18} /> : <Mic size={18} />}
-          </button>
+         {siteOpen && (
+ <form className="site-row" onSubmit={readSite}>
+ <button type="button" className="icon-btn" onClick={() => setSiteOpen(false)} title="Close" aria-label="Close">
+ <X size={16} />
+ </button>
+ <input
+ value={siteUrl}
+ onChange={(e) => setSiteUrl(e.target.value)}
+ placeholder="https://example.com/article"
+ aria-label="Website address"
+ required
+ />
+ <input
+ value={siteQ}
+ onChange={(e) => setSiteQ(e.target.value)}
+ placeholder="Your question (optional)"
+ aria-label="Question about the page"
+ />
+ <button type="submit" className="btn btn-soft" disabled={siteBusy || !siteUrl.trim()}>
+ <Globe size={15} /> {siteBusy ? 'Reading…' : 'Read page'}
+ </button>
+ </form>
+ )}
+
+ <form className="composer" onSubmit={submit}>
+ <button type="button" className={`icon-btn ${listening ? 'is-rec' : ''}`} onClick={toggleMic} title="Dictate into the text box">
+ {listening ? <MicOff size={18} /> : <Mic size={18} />}
+ </button>
+ <button type="button" className={`icon-btn ${recording ? 'is-rec' : ''}`} onClick={() => void toggleRecording()} title={recording ? 'Stop voice note' : 'Record a voice note'}>
+ {recording ? <Square size={16} fill="currentColor" /> : <AudioLines size={18} />}
+ </button>
+ <button type="button" className="icon-btn" onClick={() => fileRef.current?.click()} title="Attach a document" aria-label="Attach a document">
+ <Paperclip size={18} />
+ </button>
+ <button type="button" className={`icon-btn ${siteOpen ? 'is-rec' : ''}`} onClick={() => setSiteOpen((v) => !v)} title="Read a website" aria-label="Read a website">
+ <Globe size={18} />
+ </button>
+ <input ref={fileRef} type="file" multiple accept=".txt,.md,.csv,.json,.log,.yaml,.yml,text/*" className="visually-hidden" onChange={(e) => void onFiles(e.target.files)} style={{ display: 'none' }} />
           <textarea
             rows={1}
             value={input}

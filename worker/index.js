@@ -4,6 +4,9 @@
 import { json } from '../functions/_shared.js';
 import { onRequestGet as getSettings, onRequestPut as putSettings } from '../functions/api/settings.js';
 import { onRequestPost as postAi } from '../functions/api/ai.js';
+import { onRequestGet as getData, onRequestPut as putData } from '../functions/api/data.js';
+import { onRequestPost as postRead } from '../functions/api/read.js';
+import { onRequestPost as postTranscribe } from '../functions/api/transcribe.js';
 
 export default {
   async fetch(request, env) {
@@ -15,10 +18,23 @@ export default {
       if (request.method === 'PUT') return putSettings({ request, env });
       return json({ error: 'Method not allowed.' }, 405);
     }
-    if (path === '/api/ai') {
-      if (request.method === 'POST') return postAi({ request, env });
-      return json({ error: 'Method not allowed.' }, 405);
-    }
+     if (path === '/api/ai') {
+ if (request.method === 'POST') return postAi({ request, env });
+ return json({ error: 'Method not allowed.' }, 405);
+ }
+ if (path === '/api/data') {
+ if (request.method === 'GET') return getData({ request, env });
+ if (request.method === 'PUT') return putData({ request, env });
+ return json({ error: 'Method not allowed.' }, 405);
+ }
+ if (path === '/api/read') {
+ if (request.method === 'POST') return postRead({ request, env });
+ return json({ error: 'Method not allowed.' }, 405);
+ }
+ if (path === '/api/transcribe') {
+ if (request.method === 'POST') return postTranscribe({ request, env });
+ return json({ error: 'Method not allowed.' }, 405);
+ }
     if (path.startsWith('/api/')) return json({ error: 'Not found.' }, 404);
 
     return env.ASSETS.fetch(request);

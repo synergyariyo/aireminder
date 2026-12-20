@@ -2030,3 +2030,41 @@ select {
     gap: 3px;
   }
 }
+
+/* Chat: website-reading row and model chips. */
+.site-row {
+ display: flex;
+ align-items: center;
+ gap: 8px;
+ padding: 10px 14px 0;
+ flex-wrap: wrap;
+}
+
+.site-row input {
+ flex: 1;
+ min-width: 140px;
+ border: 1px solid var(--line);
+ border-radius: 12px;
+ padding: 9px 12px;
+ font: inherit;
+ background: #fff;
+}
+
+.site-row input:focus {
+ outline: none;
+ border-color: #a5b4fc;
+ box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
+}
+
+.model-chips {
+ display: flex;
+ flex-wrap: wrap;
+ gap: 6px;
+ margin-top: 8px;
+}
+
+.model-chips .chip.is-active {
+ background: var(--primary, #6366f1);
+ color: #fff;
+ border-color: transparent;
+}

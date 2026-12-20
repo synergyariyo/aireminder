@@ -13,7 +13,7 @@ import {
 import { dayKey, parseDay, weekKey, hhmm } from './lib/date';
 import { goalProgress } from './lib/calc';
 import { chatWithAgent, generateBriefing, generateNudge, guessCategory, type ChatTurn, type ToolCtx } from './lib/ai';
-import { loadCloudSettings } from './lib/cloud';
+import { loadCloudData, loadCloudSettings, saveCloudData } from './lib/cloud';
 import { speak, stopSpeaking } from './lib/speech';
 import { uid } from './lib/util';
 import { showNotification } from './lib/notify';
@@ -148,14 +148,16 @@ function findGoal(goals: Goal[], query: string): Goal | undefined {
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<AppState>(loadState);
-  const stateRef = useRef<AppState>(state);
-  const [isBusy, setIsBusy] = useState(false);
-  const busyRef = useRef(false);
-  const briefingRef = useRef(false);
-  const [popup, setPopup] = useState<Popup | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
-  const toastTimer = useRef<number | undefined>(undefined);
+ const [state, setState] = useState<AppState>(loadState);
+ const stateRef = useRef<AppState>(state);
+ const [isBusy, setIsBusy] = useState(false);
+ const busyRef = useRef(false);
+ const briefingRef = useRef(false);
+ const [popup, setPopup] = useState<Popup | null>(null);
+ const [toast, setToast] = useState<string | null>(null);
+ const toastTimer = useRef<number | undefined>(undefined);
+ const pushTimer = useRef<number | undefined>(undefined);
+ const skipPushRef = useRef(false);
 
   const apply = useCallback((fn: (s: AppState) => AppState) => {
     const next = fn(stateRef.current);
@@ -189,31 +191,89 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('storage', onStorage);
   }, []);
 
-  // If the AI connection is saved in Cloudflare, load the latest copy when the app starts.
-  useEffect(() => {
-    const s0 = stateRef.current.settings;
-    if (!s0.cloud || !s0.syncCode) return;
-    let alive = true;
-    loadCloudSettings(s0.syncCode)
-      .then((fresh) => {
-        if (!alive) return;
-        apply((s) => ({
-          ...s,
-          settings: {
-            ...s.settings,
-            ...fresh,
-            apiKey: '',
-            cloud: true,
-            syncCode: s.settings.syncCode,
-            onboarded: s.settings.onboarded,
-          },
-        }));
-      })
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-    };
-  }, [apply]);
+   // If the AI connection is saved in Cloudflare, load the latest copy when the app starts.
+ useEffect(() => {
+ const s0 = stateRef.current.settings;
+ if (!s0.cloud || !s0.syncCode) return;
+ let alive = true;
+ loadCloudSettings(s0.syncCode)
+ .then((fresh) => {
+ if (!alive) return;
+ apply((s) => ({
+ ...s,
+ settings: {
+ ...s.settings,
+ ...fresh,
+ apiKey: '',
+ cloud: true,
+ syncCode: s.settings.syncCode,
+ onboarded: s.settings.onboarded,
+ },
+ }));
+ })
+ .catch(() => undefined);
+ return () => {
+ alive = false;
+ };
+ }, [apply]);
+
+ /* ---------------- Cloudflare sync for goals, check-ins, documents and chat ---------------- */
+
+ const pushCloudData = useCallback(async () => {
+ const s = stateRef.current.settings;
+ if (!s.syncCode) return;
+ const cur = stateRef.current;
+ await saveCloudData(s.syncCode, {
+ goals: cur.goals,
+ checkins: cur.checkins,
+ docs: cur.docs,
+ messages: cur.messages,
+ lastBriefing: cur.lastBriefing,
+ });
+ }, []);
+
+ // Load the saved copy from Cloudflare when a sync code is set.
+ useEffect(() => {
+ const code = stateRef.current.settings.syncCode;
+ if (!code) return;
+ let alive = true;
+ loadCloudData(code)
+ .then((data) => {
+ if (!alive) return;
+ if (data.empty) {
+ // First device with this code: send the data already on it up to Cloudflare.
+ void pushCloudData().catch(() => undefined);
+ return;
+ }
+ skipPushRef.current = true;
+ apply((s) => ({
+ ...s,
+ goals: data.goals as Goal[],
+ checkins: data.checkins as Checkin[],
+ docs: data.docs as DocFile[],
+ messages: data.messages as ChatMessage[],
+ lastBriefing: data.lastBriefing,
+ }));
+ })
+ .catch(() => undefined);
+ return () => {
+ alive = false;
+ };
+ }, [state.settings.syncCode, pushCloudData, apply]);
+
+ // Push every change to Cloudflare a moment after it happens (so typing stays smooth).
+ useEffect(() => {
+ if (!state.settings.syncCode) return;
+ if (skipPushRef.current) {
+ skipPushRef.current = false;
+ return;
+ }
+ window.clearTimeout(pushTimer.current);
+ pushTimer.current = window.setTimeout(() => {
+ void pushCloudData().catch(() => undefined);
+ }, 1200);
+ return () => window.clearTimeout(pushTimer.current);
+ }, [state.goals, state.checkins, state.docs, state.messages, state.lastBriefing, state.settings.syncCode, pushCloudData]);
 
   const notify = useCallback((msg: string) => {
     setToast(msg);

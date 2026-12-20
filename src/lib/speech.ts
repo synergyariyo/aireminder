@@ -123,6 +123,9 @@ export function createRecognizer(handlers: RecognizerHandlers): Recognizer {
 
   let rec: any = null;
   let want = false;
+  // Hang guard: if the microphone keeps dying and restarting fast, stop for good.
+  let restarts = 0;
+  let lastStart = 0;
 
   const build = () => {
     rec = new SR();
@@ -146,20 +149,28 @@ export function createRecognizer(handlers: RecognizerHandlers): Recognizer {
         handlers.onError?.(err);
       }
     };
-    rec.onend = () => {
-      handlers.onListeningChange?.(false);
-      if (want) {
-        window.setTimeout(() => {
-          if (!want) return;
-          try {
-            rec.start();
-            handlers.onListeningChange?.(true);
-          } catch {
-            /* already started */
-          }
-        }, 350);
-      }
-    };
+     rec.onend = () => {
+ handlers.onListeningChange?.(false);
+ if (!want) return;
+ const now = Date.now();
+ restarts = now - lastStart < 2000 ? restarts + 1 : 0;
+ lastStart = now;
+ if (restarts >= 6) {
+ want = false;
+ handlers.onListeningChange?.(false);
+ handlers.onError?.('restart-loop');
+ return;
+ }
+ window.setTimeout(() => {
+ if (!want) return;
+ try {
+ rec.start();
+ handlers.onListeningChange?.(true);
+ } catch {
+ /* already started */
+ }
+ }, 350);
+ };
   };
 
   return {

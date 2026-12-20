@@ -91,5 +91,70 @@ export async function loadCloudSettings(code: string): Promise<Settings> {
 
 /** Ask Cloudflare to call the saved AI endpoint. The key never goes to the browser. */
 export async function cloudAi(code: string, path: '/models' | '/chat/completions', body?: Record<string, any>): Promise<Response> {
-  return callRaw('POST', '/ai', code, body === undefined ? { path } : { path, body });
+ return callRaw('POST', '/ai', code, body === undefined ? { path } : { path, body });
+}
+
+/* ---------------- Full data sync (goals, check-ins, documents, chat) ---------------- */
+
+export interface CloudData {
+ empty: boolean;
+ goals: any[];
+ checkins: any[];
+ docs: any[];
+ messages: any[];
+ lastBriefing: string | null;
+}
+
+/** Load the saved goals, documents and chat from Cloudflare KV. */
+export async function loadCloudData(code: string): Promise<CloudData> {
+ const res = await call('GET', '/data', code);
+ const j: any = await res.json().catch(() => null);
+ if (!j) throw new CloudError('Cloudflare sent an unexpected answer.');
+ return {
+ empty: !!j.empty,
+ goals: Array.isArray(j.goals) ? j.goals : [],
+ checkins: Array.isArray(j.checkins) ? j.checkins : [],
+ docs: Array.isArray(j.docs) ? j.docs : [],
+ messages: Array.isArray(j.messages) ? j.messages : [],
+ lastBriefing: typeof j.lastBriefing === 'string' ? j.lastBriefing : null,
+ };
+}
+
+/** Save the goals, documents and chat to Cloudflare KV. */
+export async function saveCloudData(code: string, data: Partial<CloudData>): Promise<void> {
+ await call('PUT', '/data', code, data);
+}
+
+/** Read a web page through Cloudflare so CORS never blocks us. */
+export async function cloudReadUrl(url: string): Promise<{ title: string; text: string }> {
+ const res = await call('POST', '/read', '', { url });
+ const j: any = await res.json().catch(() => null);
+ if (!j?.text) throw new CloudError('The page could not be read.');
+ return { title: String(j.title || url), text: String(j.text) };
+}
+
+/** Send a voice recording to Cloudflare; it returns the spoken text. */
+export async function cloudTranscribe(code: string, blob: Blob): Promise<string> {
+ const form = new FormData();
+ form.append('audio', blob, 'voice-note.webm');
+ let res: Response;
+ try {
+ res = await fetch(`${API}/transcribe?code=${encodeURIComponent(code)}`, { method: 'POST', body: form });
+ } catch {
+ throw new CloudError('Cloudflare is not reachable. Check your internet connection.');
+ }
+ if (!res.ok) {
+ let msg = '';
+ try {
+ const j: any = await res.json();
+ msg = typeof j?.error === 'string' ? j.error : '';
+ } catch {
+ /* not JSON */
+ }
+ throw new CloudError(msg || `The recording could not be transcribed (status ${res.status}).`);
+ }
+ const j: any = await res.json().catch(() => null);
+ const text = String(j?.text || '').trim();
+ if (!text) throw new CloudError('The AI service returned no text for the recording.');
+ return text;
 }

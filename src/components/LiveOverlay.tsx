@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Maximize2, Send, Square } from 'lucide-react';
+import { Maximize2, Minimize2, Send, Square } from 'lucide-react';
 import { useStore } from '../store';
 import { createRecognizer, isSpeaking, onSpeakingChange, stopSpeaking, type Recognizer } from '../lib/speech';
 import { pipSupported, requestPipWindow } from '../lib/pip';
@@ -22,6 +22,7 @@ export function LiveOverlay() {
   const [supported, setSupported] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  const [minimized, setMinimized] = useState(false);
   const [pip, setPip] = useState<PipState | null>(null);
   const [freshId, setFreshId] = useState<string | null>(null);
   const [canFloat] = useState(() => pipSupported());
@@ -46,13 +47,15 @@ export function LiveOverlay() {
         setListening(v);
         if (v) setError(null);
       },
-      onError: (err) => {
-        setError(
-          err === 'not-allowed' || err === 'service-not-allowed'
-            ? 'The microphone is blocked. Allow it in your browser settings, then tap the logo to resume.'
-            : `Voice input error: ${err}. Tap the logo to try again.`
-        );
-      },
+       onError: (err) => {
+ setError(
+ err === 'not-allowed' || err === 'service-not-allowed'
+ ? 'The microphone is blocked. Allow it in your browser settings, then tap the logo to resume.'
+ : err === 'restart-loop'
+ ? 'The microphone kept dropping out, so voice input paused to keep the app fast. Tap the logo to try again.'
+ : `Voice input error: ${err}. Tap the logo to try again.`
+ );
+ },
     });
     recRef.current = rec;
     setSupported(rec.supported);
@@ -148,13 +151,16 @@ export function LiveOverlay() {
             <img src="/icon.png" alt="" className="lw-logo" />
           </button>
         </span>
-        <div className="lw-title">
-          <strong>AI Reminder · Live</strong>
-          <span className={`lw-status ${statusClass}`}>{status}</span>
-        </div>
-        <button className="lw-icon-btn" onClick={() => setLive(false)} aria-label="Pause live mode" title="Pause live mode">
-          <Square size={13} fill="currentColor" />
-        </button>
+         <div className="lw-title">
+ <strong>AI Reminder · Live</strong>
+ <span className={`lw-status ${statusClass}`}>{status}</span>
+ </div>
+ <button className="lw-icon-btn" onClick={() => setMinimized(true)} aria-label="Minimize live mode" title="Minimize — it keeps listening">
+ <Minimize2 size={13} />
+ </button>
+ <button className="lw-icon-btn" onClick={() => setLive(false)} aria-label="Pause live mode" title="Pause live mode">
+ <Square size={13} fill="currentColor" />
+ </button>
       </div>
 
       <div className="lw-thread">
@@ -202,5 +208,21 @@ export function LiveOverlay() {
     </section>
   );
 
-  return pip ? createPortal(card, pip.mount) : card;
+  // Minimized: only a small dot stays on screen. Listening and check-ins keep running.
+ if (minimized) {
+ const bubble = (
+ <button
+ className="lw-mini"
+ onClick={() => setMinimized(false)}
+ aria-label="Open live mode"
+ title="Live mode is still running. Click to open."
+ >
+ <img src="/icon.png" alt="" className="lw-mini-img" />
+ <span className={`lw-mini-ring ${listening && !isBusy && !speaking ? 'is-on' : ''}`} />
+ </button>
+ );
+ return pip ? createPortal(bubble, pip.mount) : bubble;
+ }
+
+ return pip ? createPortal(card, pip.mount) : card;
 }

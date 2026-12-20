@@ -236,10 +236,19 @@ export function SettingsPage() {
             {/brewkeg/i.test(baseUrl) && (
               <em className="fine">
                 Cheap brewkeg models: <b>brewkeg-free</b> (free, slower), <b>brewkeg-nano</b> (cheapest paid, 0.85×), <b>auto</b> (cheap for simple tasks).
-                brewkeg-pro costs more. Tap the field to pick one.
-              </em>
-            )}
-          </label>
+                 brewkeg-pro costs more, brewkeg-ultra costs the most. Tap a chip to pick one.
+ </em>
+ )}
+ {/brewkeg/i.test(baseUrl) && (
+ <span className="model-chips">
+ {['brewkeg-free', 'brewkeg-nano', 'auto', 'brewkeg-pro', 'brewkeg-ultra'].map((m) => (
+ <button key={m} type="button" className={`chip ${model === m ? 'is-active' : ''}`} onClick={() => setModel(m)}>
+ {m}
+ </button>
+ ))}
+ </span>
+ )}
+ </label>
           <datalist id="model-options">
             <option value="brewkeg-free" />
             <option value="brewkeg-nano" />

@@ -18,10 +18,38 @@ export function getCode(request) {
 
 /** The KV key is a hash of the sync code, so the code itself is never stored as a key. */
 export async function storageKey(code) {
-  const bytes = new TextEncoder().encode('ai-reminder-settings:' + code);
-  const hash = await crypto.subtle.digest('SHA-256', bytes);
-  const hex = [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('');
-  return 'settings:' + hex;
+ const bytes = new TextEncoder().encode('ai-reminder-settings:' + code);
+ const hash = await crypto.subtle.digest('SHA-256', bytes);
+ const hex = [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('');
+ return 'settings:' + hex;
+}
+
+/** KV key for the user's goals, check-ins, documents and chat messages. */
+export async function dataKey(code) {
+ const bytes = new TextEncoder().encode('ai-reminder-data:' + code);
+ const hash = await crypto.subtle.digest('SHA-256', bytes);
+ const hex = [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('');
+ return 'data:' + hex;
+}
+
+/** Remove HTML tags and turn a page into plain text. */
+export function htmlToText(html) {
+ return String(html)
+ .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+ .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+ .replace(/<head[\s\S]*?<\/head>/gi, ' ')
+ .replace(/<!--[\s\S]*?-->/g, ' ')
+ .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/td)[^>]*>/gi, '\n')
+ .replace(/<[^>]+>/g, ' ')
+ .replace(/&nbsp;/gi, ' ')
+ .replace(/&amp;/gi, '&')
+ .replace(/&lt;/gi, '<')
+ .replace(/&gt;/gi, '>')
+ .replace(/&quot;/gi, '"')
+ .replace(/&#0?39;/g, "'")
+ .replace(/[ \t]+/g, ' ')
+ .replace(/\n\s*\n+/g, '\n')
+ .trim();
 }
 
 export function cleanSettings(input) {
