@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ChevronLeft, KeyRound, RefreshCw, ShieldCheck } from 'lucide-react';
+import { ChevronLeft, KeyRound, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
 import { adminAction, adminList, type AdminUserRow } from '../../lib/cloud';
 
 export function AdminPage({ onBack }: { onBack: () => void }) {
@@ -123,7 +123,7 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
  <span>Plan</span>
  <span>Role</span>
  <span>Own key</span>
- <span></span>
+ <span>Delete</span>
  </div>
  {rows.map((u) => (
  <div className="admin-row" key={u.email}>
@@ -150,7 +150,20 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
  </select>
  </span>
  <span>{u.hasOwnKey ? 'Yes' : 'Shared'}</span>
- <span />
+ <span>
+ <button
+ className="icon-btn danger"
+ title="Delete this account"
+ disabled={busy}
+ onClick={() => {
+ if (window.confirm(`Delete ${u.email} and all their data forever?`)) {
+ void act({ action: 'deleteUser', email: u.email });
+ }
+ }}
+ >
+ <Trash2 size={14} />
+ </button>
+ </span>
  </div>
  ))}
  {!rows.length && <p className="muted">No users yet.</p>}

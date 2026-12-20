@@ -1,8 +1,9 @@
 import {
+ dataKey,
  getSessionEmail,
  getUserByEmail,
  json,
- randomHex,
+ storageKey,
 } from '../_shared.js';
 
 const NO_KV = 'Cloudflare storage is not set up yet. Bind the REMINDER_KV namespace.';
@@ -119,6 +120,28 @@ export async function onRequestPost(context) {
  if (!user) return json({ error: 'No account found with this email.' }, 404);
  user.ownKey = '';
  await env.REMINDER_KV.put('user:' + target, JSON.stringify(user));
+ return json({ ok: true });
+ }
+
+ // action === 'deleteUser': remove an account and its stored data
+ if (action === 'deleteUser') {
+ if (!target) return json({ error: 'Add the user email.' }, 400);
+ if (target === auth.user.email) return json({ error: 'You cannot delete your own admin account.' }, 400);
+ let index = [];
+ try {
+ const raw = await env.REMINDER_KV.get('users:index');
+ index = raw ? JSON.parse(raw) : [];
+ } catch {
+ index = [];
+ }
+ if (!index.includes(target)) return json({ error: 'No account found with this email.' }, 404);
+ await env.REMINDER_KV.delete('user:' + target);
+ await env.REMINDER_KV.delete(await storageKey('user:' + target));
+ await env.REMINDER_KV.delete(await dataKey('user:' + target));
+ await env.REMINDER_KV.put(
+ 'users:index',
+ JSON.stringify(index.filter((e) => e !== target))
+ );
  return json({ ok: true });
  }
 
