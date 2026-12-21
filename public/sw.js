@@ -1,5 +1,5 @@
 // Simple service worker for AI Reminder. Lets the app install on phones and laptops.
-const CACHE = 'ai-reminder-v2';
+const CACHE = 'ai-reminder-v3';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => {

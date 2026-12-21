@@ -90,15 +90,16 @@ export function GoalModal({ goal, onClose, onSave }: Props) {
  </label>
  )}
 
- {(needsTimer || cadence !== 'daily') && (
  <div className="field">
- <span>{needsTimer ? 'Fixed date and time for this goal' : 'Timer (optional: fixed date and time)'}</span>
+ <span>{needsTimer ? 'Fixed date and reminder time' : 'Reminder time (optional)'}</span>
  <div className="seg" style={{ gap: 8 }}>
+ {cadence !== 'daily' && (
  <input type="date" value={targetDate} onChange={(e) => setTargetDate(e.target.value)} aria-label="Target date" />
- <input type="time" value={targetTime} onChange={(e) => setTargetTime(e.target.value)} aria-label="Target time" />
- </div>
- </div>
  )}
+ <input type="time" value={targetTime} onChange={(e) => setTargetTime(e.target.value)} aria-label="Reminder time" />
+ </div>
+ <em className="fine">At this time the app sends you a notification and reads it aloud.</em>
+ </div>
 
  <div className="field">
  <span>Category</span>

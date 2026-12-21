@@ -584,9 +584,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const msg: ChatMessage = { id: uid(), role: 'assistant', content: text, ts: Date.now() };
         apply((s) => ({ ...s, messages: [...s.messages, msg].slice(-MAX_MESSAGES) }));
         setPopup({ id: uid(), text, auto });
-        // Briefings are silent outside live mode; the popup and notification still show.
-        if (settings.speakReplies && stateRef.current.live) speak(text, { voiceURI: settings.voiceURI });
-        if (auto) showNotification('AI Reminder: start your day', text);
+        // Speak the briefing aloud when speech is on. The popup and notification still show.
+        if (settings.speakReplies) speak(text, { voiceURI: settings.voiceURI });
+        if (auto) showNotification('AI Reminder: start your day', text, 'briefing');
       } finally {
         briefingRef.current = false;
       }
@@ -610,6 +610,43 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('focus', check);
     };
   }, [runBriefing]);
+
+  // Fire each goal's reminder at the time set for that goal.
+  useEffect(() => {
+    const fired = new Set<string>();
+    const check = () => {
+      const s = stateRef.current;
+      if (!s.settings.onboarded) return;
+      const now = new Date();
+      const today = dayKey(now);
+      const nowMins = now.getHours() * 60 + now.getMinutes();
+      for (const g of s.goals) {
+        if (g.archived || !g.targetTime) continue;
+        if (g.targetDate && g.targetDate !== today) continue;
+        if (s.checkins.some((c) => c.goalId === g.id && c.date === today)) continue;
+        const key = `${g.id}:${today}`;
+        if (fired.has(key)) continue;
+        const [h, m] = g.targetTime.split(':').map(Number);
+        const at = (h || 0) * 60 + (m || 0);
+        // Fire once, in the few minutes after the set time, so a reload does not repeat it.
+        if (nowMins < at || nowMins > at + 3) continue;
+        fired.add(key);
+        const title = `AI Reminder · ${g.title}`;
+        const body = g.notes ? `${g.notes}` : `It is time for: ${g.title}`;
+        showNotification(title, body, `goal-${g.id}`);
+        if (s.settings.speakReplies) {
+          speak(`Reminder. It is time for ${g.title}. ${g.notes || ''}`, { voiceURI: s.settings.voiceURI });
+        }
+      }
+    };
+    check();
+    const id = window.setInterval(check, 10000);
+    window.addEventListener('focus', check);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener('focus', check);
+    };
+  }, []);
 
   const clearChat = useCallback(() => {
     stopSpeaking();

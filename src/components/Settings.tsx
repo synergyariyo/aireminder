@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Bell, ChevronLeft, Download, KeyRound, LogOut, Monitor, Moon, RotateCcw, Sun, Upload, User, Volume2 } from 'lucide-react';
 import { useStore } from '../store';
 import { saveCloudSettings } from '../lib/cloud';
-import { getVoices, speak } from '../lib/speech';
+import { getVoices, sortedVoices, speak } from '../lib/speech';
 import { notifyPermission, requestNotifyPermission, showNotification, type NotifyPermission } from '../lib/notify';
 import { dayKey } from '../lib/date';
 
@@ -264,7 +264,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  </span>
  <div>
  <h3>Voice</h3>
- <p className="muted">The agent stays quiet outside Live mode. It only speaks when you turn Live mode on.</p>
+ <p className="muted">Reminders are read aloud here and in Live mode. The automatic voice picks a natural voice when your device has one.</p>
  </div>
  </div>
 
@@ -272,8 +272,8 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  <label className="field grow">
  <span>Voice</span>
  <select value={s.voiceURI} onChange={(e) => updateSettings({ voiceURI: e.target.value })}>
- <option value="">Automatic (default English voice)</option>
- {voices.map((v) => (
+ <option value="">Automatic (professional voice)</option>
+ {sortedVoices(voices).map((v) => (
  <option key={v.voiceURI} value={v.voiceURI}>
  {v.name} ({v.lang})
  </option>
@@ -290,7 +290,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
 
  <div className="set-row">
  <label className="field grow">
- <span>Speak replies in Live mode</span>
+ <span>Speak replies and reminders aloud</span>
  </label>
  <button
  className={`switch ${s.speakReplies ? 'on' : ''}`}

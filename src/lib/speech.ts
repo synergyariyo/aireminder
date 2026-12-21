@@ -38,25 +38,67 @@ export interface SpeakOptions {
   onEnd?: () => void;
 }
 
+/**
+ * Pick the best English voice. Natural / neural / online voices sound human.
+ * Old desktop voices (for example "Microsoft David Desktop") sound robotic and lose.
+ */
+export function scoreVoice(v: SpeechSynthesisVoice): number {
+ const name = v.name.toLowerCase();
+ const lang = v.lang.toLowerCase();
+ let score = 0;
+ if (lang.startsWith('en-us')) score += 30;
+ else if (lang.startsWith('en-gb')) score += 25;
+ else if (lang.startsWith('en')) score += 15;
+ else return -1000;
+ if (/natural|neural/.test(name)) score += 120;
+ else if (/online/.test(name)) score += 90;
+ if (/google/.test(name)) score += 70;
+ if (/samantha|aria|jenny|guy|sonia|libby|michelle|ava|emma|brian|daniel|karen|moira|tessa|serena|kate|oliver|arthur|charlie|nova/.test(name))
+ score += 60;
+ if (/desktop|espeak|compact/.test(name)) score -= 90;
+ if (/microsoft (david|zira|mark|hazel|george|susan)/.test(name)) score -= 60;
+ return score;
+}
+
+/** Voices sorted best first, for the Settings list. */
+export function sortedVoices(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice[] {
+ return [...voices].filter((v) => v.lang.toLowerCase().startsWith('en')).sort((a, b) => scoreVoice(b) - scoreVoice(a));
+}
+
+export function pickVoice(voices: SpeechSynthesisVoice[], voiceURI?: string): SpeechSynthesisVoice | null {
+ if (voiceURI) {
+ const chosen = voices.find((v) => v.voiceURI === voiceURI);
+ if (chosen) return chosen;
+ }
+ const english = voices.filter((v) => v.lang.toLowerCase().startsWith('en'));
+ if (!english.length) return null;
+ let best = english[0];
+ let bestScore = scoreVoice(best);
+ for (const v of english.slice(1)) {
+ const sc = scoreVoice(v);
+ if (sc > bestScore) {
+ best = v;
+ bestScore = sc;
+ }
+ }
+ return best;
+}
+
 export function speak(text: string, opts: SpeakOptions = {}): void {
-  const synth = window.speechSynthesis;
-  if (!synth) {
-    opts.onEnd?.();
-    return;
-  }
-  synth.cancel();
-  const clean = cleanForSpeech(text);
-  if (!clean) {
-    opts.onEnd?.();
-    return;
-  }
-  const u = new SpeechSynthesisUtterance(clean.slice(0, 1200));
-  const voices = synth.getVoices();
-  const voice =
-    (opts.voiceURI && voices.find((v) => v.voiceURI === opts.voiceURI)) ||
-    voices.find((v) => v.lang.startsWith('en')) ||
-    null;
-  if (voice) u.voice = voice;
+ const synth = window.speechSynthesis;
+ if (!synth) {
+ opts.onEnd?.();
+ return;
+ }
+ synth.cancel();
+ const clean = cleanForSpeech(text);
+ if (!clean) {
+ opts.onEnd?.();
+ return;
+ }
+ const u = new SpeechSynthesisUtterance(clean.slice(0, 1200));
+ const voice = pickVoice(synth.getVoices(), opts.voiceURI);
+ if (voice) u.voice = voice;
   u.rate = 1.02;
   u.pitch = 1;
 
