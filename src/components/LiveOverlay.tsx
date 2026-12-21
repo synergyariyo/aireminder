@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Maximize2, Minimize2, Send, Square } from 'lucide-react';
+import { Maximize2, Mic, Minimize2, Send, Square } from 'lucide-react';
 import { useStore } from '../store';
 import { createRecognizer, isSpeaking, onSpeakingChange, stopSpeaking, type Recognizer } from '../lib/speech';
+import { notifyPermission, requestNotifyPermission, type NotifyPermission } from '../lib/notify';
 import { pipSupported, requestPipWindow } from '../lib/pip';
 import widgetCss from '../liveWidget.css?inline';
 
@@ -70,6 +71,7 @@ export function LiveOverlay() {
   const [canFloat] = useState(() => pipSupported());
   const recRef = useRef<Recognizer | null>(null);
   const pipRef = useRef<PipState | null>(null);
+  const [notifyPerm, setNotifyPerm] = useState<NotifyPermission>(notifyPermission());
   const msgs = state.messages;
   const latest = msgs[msgs.length - 1];
   const shown = msgs.slice(-2);
@@ -80,46 +82,76 @@ export function LiveOverlay() {
     void sendMessage(t);
   };
 
-  useEffect(() => {
-    const rec = createRecognizer({
-      onFinal: (text) => {
-        void sendMessage(text);
-      },
-      onListeningChange: (v) => {
-        setListening(v);
-        if (v) setError(null);
-      },
-       onError: (err) => {
+   useEffect(() => {
+ // One tap for every permission Live mode needs. The request runs inside this click,
+ // so the phone always shows its pop-up, even if the app was open in the background.
+ if (notifyPerm === 'default') void requestNotifyPermission().then(setNotifyPerm);
+ try {
+ navigator.mediaDevices?.getUserMedia({ audio: true })
+ .then((stream) => stream.getTracks().forEach((t) => t.stop()))
+ .catch(() => undefined);
+ } catch {
+ /* older browsers */
+ }
+ }, [notifyPerm]);
+
+ useEffect(() => {
+ const rec = createRecognizer({
+ onFinal: (text) => {
+ void sendMessage(text);
+ },
+ onListeningChange: (v) => {
+ setListening(v);
+ if (v) setError(null);
+ },
+ onError: (err) => {
  setError(
  err === 'not-allowed' || err === 'service-not-allowed'
- ? 'The microphone is blocked. Allow it in your browser settings, then tap the logo to resume.'
+ ? 'The microphone is blocked. Tap Allow microphone below so the phone shows its permission pop-up.'
  : err === 'restart-loop'
- ? 'The microphone kept dropping out, so voice input paused to keep the app fast. Tap the logo to try again.'
- : `Voice input error: ${err}. Tap the logo to try again.`
+ ? 'The microphone kept dropping out, so voice input paused to keep the app fast. Tap Allow microphone to try again.'
+ : `Voice input error: ${err}. Tap Allow microphone to try again.`
  );
  },
-    });
-    recRef.current = rec;
-    setSupported(rec.supported);
-    if (!rec.supported) {
-      setError('Voice input is not supported in this browser. Type your message below instead.');
-      return () => {
-        stopSpeaking();
-      };
-    }
-    const off = onSpeakingChange((s) => {
-      setSpeaking(s);
-      if (s) rec.stop();
-      else rec.start();
-    });
-    if (!isSpeaking()) rec.start();
-    return () => {
-      off();
-      rec.stop();
-      stopSpeaking();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+ });
+ recRef.current = rec;
+ setSupported(rec.supported);
+ if (!rec.supported) {
+ setError('Voice input is not supported in this browser. Type your message below instead.');
+ return () => {
+ stopSpeaking();
+ };
+ }
+ const off = onSpeakingChange((s) => {
+ setSpeaking(s);
+ if (s) rec.stop();
+ else rec.start();
+ });
+ if (!isSpeaking()) rec.start();
+ return () => {
+ off();
+ rec.stop();
+ stopSpeaking();
+ };
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ }, []);
+
+ // Phones sleep and mute the microphone when the app goes to the background.
+ // When the user comes back, ask to listen again straight away, so Live mode keeps working.
+ useEffect(() => {
+ if (!supported) return;
+ const wake = () => {
+ if (document.visibilityState !== 'visible') return;
+ setError(null);
+ recRef.current?.start();
+ };
+ document.addEventListener('visibilitychange', wake);
+ window.addEventListener('focus', wake);
+ return () => {
+ document.removeEventListener('visibilitychange', wake);
+ window.removeEventListener('focus', wake);
+ };
+ }, [supported]);
 
   // Close the floating window when live mode stops.
   useEffect(() => {
@@ -227,11 +259,20 @@ export function LiveOverlay() {
     }
   };
 
-  const resume = () => {
-    if (!supported) return;
-    setError(null);
-    recRef.current?.start();
-  };
+   // One tap that runs the phone pop-ups, then starts listening again.
+ const resume = () => {
+ if (!supported) return;
+ setError(null);
+ if (notifyPerm === 'default') void requestNotifyPermission().then(setNotifyPerm);
+ try {
+ navigator.mediaDevices?.getUserMedia({ audio: true })
+ .then((stream) => stream.getTracks().forEach((t) => t.stop()))
+ .catch(() => undefined);
+ } catch {
+ /* older browsers */
+ }
+ recRef.current?.start();
+ };
 
   const status = isBusy ? 'Thinking…' : speaking ? 'Speaking…' : listening ? 'Listening…' : supported ? 'Tap the logo to resume' : 'Voice is off';
   const statusClass = isBusy ? 'is-thinking' : speaking ? 'is-speaking' : !listening ? 'is-off' : '';
@@ -267,7 +308,16 @@ export function LiveOverlay() {
         {isBusy && <p className="lw-hint">Reminder is thinking…</p>}
       </div>
 
-      {error && <p className="lw-error">{error}</p>}
+      {error && (
+ <div className="lw-error-wrap">
+ <p className="lw-error">{error}</p>
+ {supported && (
+ <button className="lw-allow" onClick={resume}>
+ <Mic size={13} /> Allow microphone
+ </button>
+ )}
+ </div>
+ )}
 
       <form
         className="lw-form"
