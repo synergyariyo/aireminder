@@ -13,7 +13,7 @@ import {
 import { dayKey, hhmm } from './lib/date';
 import { goalDoneNow, goalProgress } from './lib/calc';
 import { chatWithAgent, generateBriefing, generateNudge, guessCategory, type ChatTurn, type ToolCtx } from './lib/ai';
-import { getMe, loadCloudData, loadCloudSettings, login as apiLogin, logout as apiLogout, signup as apiSignup, saveCloudData, type AccountUser } from './lib/cloud';
+import { getMe, loadCloudData, loadCloudSettings, login as apiLogin, logout as apiLogout, signup as apiSignup, saveCloudData, saveCloudSettings, type AccountUser } from './lib/cloud';
 import { speak, stopSpeaking } from './lib/speech';
 import { uid } from './lib/util';
 import { showNotification } from './lib/notify';
@@ -164,6 +164,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  const toastTimer = useRef<number | undefined>(undefined);
  const pushTimer = useRef<number | undefined>(undefined);
  const skipPushRef = useRef(false);
+ // Snapshot of the settings last loaded from or saved to Cloudflare. Used to save only what changed.
+ const savedSettingsRef = useRef<Partial<Settings> | null>(null);
+ const settingsTimer = useRef<number | undefined>(undefined);
 
  const apply = useCallback((fn: (s: AppState) => AppState) => {
  const next = fn(stateRef.current);
@@ -199,6 +202,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  plan: u.plan === 'pro' ? 'pro' : 'free',
  },
  }));
+ // These settings just came from Cloudflare. The next save will send only fields the user changes.
+ savedSettingsRef.current = null;
  },
  [apply]
  );
@@ -240,9 +245,42 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  await apiLogout();
  setUser(null);
  skipPushRef.current = true;
+ savedSettingsRef.current = null;
  stateRef.current = emptyState();
  setState(emptyState());
  }, []);
+
+ // Save every settings change to Cloudflare a moment after it happens.
+ // Only the changed fields are sent, so other saved settings stay exactly as the user set them.
+ useEffect(() => {
+ if (!state.settings.cloud) return;
+ const prev = savedSettingsRef.current;
+ const cur = state.settings;
+ savedSettingsRef.current = cur;
+ if (!prev) return; // first state after sign-in: it came from Cloudflare, nothing to save
+ const keys: (keyof Settings)[] = [
+ 'name',
+ 'apiBaseUrl',
+ 'model',
+ 'briefingTime',
+ 'timezone',
+ 'speakReplies',
+ 'voiceURI',
+ 'theme',
+ 'plan',
+ 'onboarded',
+ ];
+ const patch: Partial<Settings> = {};
+ for (const k of keys) {
+ if (prev[k] !== cur[k]) (patch as Record<string, unknown>)[k] = cur[k];
+ }
+ if (!Object.keys(patch).length) return;
+ window.clearTimeout(settingsTimer.current);
+ settingsTimer.current = window.setTimeout(() => {
+ void saveCloudSettings(patch).catch(() => undefined);
+ }, 600);
+ return () => window.clearTimeout(settingsTimer.current);
+ }, [state.settings]);
 
  /* ---------------- Cloudflare sync for goals, check-ins, documents and chat ---------------- */
 

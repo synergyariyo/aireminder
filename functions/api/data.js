@@ -84,6 +84,26 @@ export async function onRequestGet(context) {
  }
 }
 
+// Keep fields from a saved record that this server version does not know yet.
+// This way an older app version can never drop data saved by a newer one.
+function keepExtra(oldRec, cleanRec, idKey = 'id') {
+ if (!oldRec || typeof oldRec !== 'object') return cleanRec;
+ const extra = {};
+ for (const k of Object.keys(oldRec)) {
+ if (!(k in cleanRec)) extra[k] = oldRec[k];
+ }
+ return Object.keys(extra).length ? { ...extra, ...cleanRec, [idKey]: cleanRec[idKey] } : cleanRec;
+}
+
+function keepExtras(oldList, cleanList, idKey = 'id') {
+ if (!Array.isArray(oldList) || !oldList.length) return cleanList;
+ const byId = new Map();
+ for (const o of oldList) {
+ if (o && typeof o === 'object') byId.set(idKey === 'id' ? o.id : `${o.goalId}|${o.date}`, o);
+ }
+ return cleanList.map((rec) => keepExtra(byId.get(idKey === 'id' ? rec.id : `${rec.goalId}|${rec.date}`), rec, idKey));
+}
+
 // PUT /api/data -> save goals, check-ins, documents and chat to Cloudflare KV
 export async function onRequestPut(context) {
  const { request, env } = context;
@@ -98,11 +118,22 @@ export async function onRequestPut(context) {
  return json({ error: 'The request body is not valid JSON.' }, 400);
  }
 
+ const key = await dataKey(code);
+ let old = null;
+ try {
+ const raw = await env.REMINDER_KV.get(key);
+ old = raw ? JSON.parse(raw) : null;
+ } catch {
+ old = null;
+ }
+
  const payload = JSON.stringify({
- goals: cleanGoals(body.goals),
- checkins: cleanCheckins(body.checkins),
- docs: cleanDocs(body.docs),
- messages: cleanMessages(body.messages),
+ // Unknown fields from newer app versions are kept; known fields come from the request.
+ ...(old && typeof old === 'object' ? old : {}),
+ goals: keepExtras(old?.goals, cleanGoals(body.goals), 'id'),
+ checkins: keepExtras(old?.checkins, cleanCheckins(body.checkins), 'pair'),
+ docs: keepExtras(old?.docs, cleanDocs(body.docs), 'id'),
+ messages: keepExtras(old?.messages, cleanMessages(body.messages), 'id'),
  lastBriefing: typeof body.lastBriefing === 'string' ? body.lastBriefing : null,
  updatedAt: Date.now(),
  });

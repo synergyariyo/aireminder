@@ -131,19 +131,30 @@ function cloudSettings(pub: any): Settings {
  };
 }
 
-/** Save the connection in Cloudflare KV. An empty apiKey keeps the key that is already stored. */
+/**
+ * Save the connection in Cloudflare KV.
+ * Send only the fields in the draft, so every other saved setting stays exactly as the user set it.
+ * The server merges the draft into the saved record. An empty apiKey keeps the stored key.
+ */
 export async function saveCloudSettings(draft: Partial<Settings>): Promise<Settings> {
- const res = await call('PUT', '/settings', {
- name: draft.name ?? '',
- apiBaseUrl: draft.apiBaseUrl ?? '',
- apiKey: draft.apiKey ?? '',
- model: draft.model ?? '',
- briefingTime: draft.briefingTime || '07:00',
- timezone: draft.timezone ?? '',
- speakReplies: draft.speakReplies !== false,
- voiceURI: draft.voiceURI ?? '',
- theme: draft.theme ?? 'system',
- });
+ const body: Record<string, unknown> = {};
+ const keys: (keyof Settings)[] = [
+ 'name',
+ 'apiBaseUrl',
+ 'apiKey',
+ 'model',
+ 'briefingTime',
+ 'timezone',
+ 'speakReplies',
+ 'voiceURI',
+ 'theme',
+ 'plan',
+ 'onboarded',
+ ];
+ for (const k of keys) {
+ if (draft[k] !== undefined) body[k] = draft[k];
+ }
+ const res = await call('PUT', '/settings', body);
  const pub = await res.json().catch(() => null);
  return cloudSettings(pub);
 }
