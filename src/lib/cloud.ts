@@ -184,6 +184,7 @@ export interface CloudData {
  docs: any[];
  messages: any[];
  lastBriefing: string | null;
+ updatedAt: number;
 }
 
 /** Load the saved goals, documents and chat from Cloudflare KV. */
@@ -198,12 +199,15 @@ export async function loadCloudData(): Promise<CloudData> {
  docs: Array.isArray(j.docs) ? j.docs : [],
  messages: Array.isArray(j.messages) ? j.messages : [],
  lastBriefing: typeof j.lastBriefing === 'string' ? j.lastBriefing : null,
+ updatedAt: Number(j.updatedAt) || 0,
  };
 }
 
-/** Save the goals, documents and chat to Cloudflare KV. */
-export async function saveCloudData(data: Partial<CloudData>): Promise<void> {
- await call('PUT', '/data', data);
+/** Save the goals, documents and chat to Cloudflare KV. Returns the server save time. */
+export async function saveCloudData(data: Partial<CloudData>): Promise<number> {
+ const res = await call('PUT', '/data', data);
+ const j: any = await res.json().catch(() => null);
+ return Number(j?.updatedAt) || Date.now();
 }
 
 /** Read a web page through Cloudflare so CORS never blocks us. */

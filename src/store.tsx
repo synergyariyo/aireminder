@@ -172,6 +172,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // Changes made while the internet is down wait here and are sent when it returns.
   const pendingSettingsRef = useRef<Partial<Settings> | null>(null);
   const dataDirtyRef = useRef(false);
+  // Save time of the last data we loaded from or saved to Cloudflare, for fast two-way sync.
+  const remoteUpdatedAtRef = useRef(0);
+  const pushingRef = useRef(false);
 
  const apply = useCallback((fn: (s: AppState) => AppState) => {
  const next = fn(stateRef.current);
@@ -209,6 +212,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  }));
  // These settings just came from Cloudflare. The next save will send only fields the user changes.
  savedSettingsRef.current = null;
+ remoteUpdatedAtRef.current = data?.updatedAt || 0;
  },
  [apply]
  );
@@ -302,21 +306,71 @@ export function StoreProvider({ children }: { children: ReactNode }) {
    const pushCloudData = useCallback(async () => {
     if (!stateRef.current.settings.cloud) return;
     const cur = stateRef.current;
+    pushingRef.current = true;
     try {
-      await saveCloudData({
+      const updatedAt = await saveCloudData({
         goals: cur.goals,
         checkins: cur.checkins,
         docs: cur.docs,
         messages: cur.messages,
         lastBriefing: cur.lastBriefing,
       });
+      remoteUpdatedAtRef.current = Math.max(remoteUpdatedAtRef.current, updatedAt || 0);
       dataDirtyRef.current = false;
     } catch (e) {
       // No internet right now. Save again when the connection returns.
       dataDirtyRef.current = true;
       throw e;
+    } finally {
+      pushingRef.current = false;
     }
   }, []);
+
+  // Pull data saved by another device every few seconds, so chat and goals stay in step.
+  useEffect(() => {
+    if (!state.settings.cloud) return;
+    let stopped = false;
+    const sync = async () => {
+      if (stopped || !stateRef.current.settings.cloud) return;
+      if (document.visibilityState === 'hidden') return;
+      if (busyRef.current || pushingRef.current) return;
+      if (dataDirtyRef.current) {
+        void pushCloudData().catch(() => undefined);
+        return;
+      }
+      try {
+        const data = await loadCloudData();
+        if (stopped || pushingRef.current || dataDirtyRef.current) return;
+        if (!data.updatedAt || data.updatedAt <= remoteUpdatedAtRef.current) return;
+        remoteUpdatedAtRef.current = data.updatedAt;
+        skipPushRef.current = true;
+        apply((s) => ({
+          ...s,
+          goals: (data.goals as Goal[]) || [],
+          checkins: (data.checkins as Checkin[]) || [],
+          docs: (data.docs as DocFile[]) || [],
+          messages: (data.messages as ChatMessage[]) || [],
+          lastBriefing: data.lastBriefing ?? null,
+        }));
+      } catch {
+        // Keep the local data until the next try.
+      }
+    };
+    const id = window.setInterval(() => void sync(), 3000);
+    const onWake = () => {
+      if (document.visibilityState === 'visible') void sync();
+    };
+    document.addEventListener('visibilitychange', onWake);
+    window.addEventListener('focus', onWake);
+    window.addEventListener('online', onWake);
+    return () => {
+      stopped = true;
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onWake);
+      window.removeEventListener('focus', onWake);
+      window.removeEventListener('online', onWake);
+    };
+  }, [state.settings.cloud, apply, pushCloudData]);
 
   // When the internet returns, send the goals and settings that changed while offline.
   useEffect(() => {
@@ -343,10 +397,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  skipPushRef.current = false;
  return;
  }
+ dataDirtyRef.current = true;
  window.clearTimeout(pushTimer.current);
  pushTimer.current = window.setTimeout(() => {
  void pushCloudData().catch(() => undefined);
- }, 1200);
+ }, 350);
  return () => window.clearTimeout(pushTimer.current);
  }, [state.goals, state.checkins, state.docs, state.messages, state.lastBriefing, state.settings.cloud, pushCloudData]);
 

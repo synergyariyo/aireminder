@@ -16,6 +16,7 @@ export function Chat() {
  const [listening, setListening] = useState(false);
  const recRef = useRef<Recognizer | null>(null);
  const endRef = useRef<HTMLDivElement | null>(null);
+ const inputRef = useRef<HTMLTextAreaElement | null>(null);
  const fileRef = useRef<HTMLInputElement | null>(null);
  const [siteOpen, setSiteOpen] = useState(false);
  const [siteUrl, setSiteUrl] = useState('');
@@ -45,6 +46,14 @@ export function Chat() {
   }, [state.messages.length, isBusy]);
 
   useEffect(() => () => recRef.current?.stop(), []);
+
+  // Grow the message box as the user types, so long messages stay easy to read.
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
+  }, [input]);
 
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
@@ -278,6 +287,7 @@ export function Chat() {
  </button>
  <input ref={fileRef} type="file" multiple accept=".txt,.md,.csv,.json,.log,.yaml,.yml,text/*" className="visually-hidden" onChange={(e) => void onFiles(e.target.files)} style={{ display: 'none' }} />
           <textarea
+            ref={inputRef}
             rows={1}
             value={input}
             onChange={(e) => setInput(e.target.value)}

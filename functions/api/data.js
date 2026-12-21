@@ -127,6 +127,7 @@ export async function onRequestPut(context) {
  old = null;
  }
 
+ const updatedAt = Date.now();
  const payload = JSON.stringify({
  // Unknown fields from newer app versions are kept; known fields come from the request.
  ...(old && typeof old === 'object' ? old : {}),
@@ -135,12 +136,12 @@ export async function onRequestPut(context) {
  docs: keepExtras(old?.docs, cleanDocs(body.docs), 'id'),
  messages: keepExtras(old?.messages, cleanMessages(body.messages), 'id'),
  lastBriefing: typeof body.lastBriefing === 'string' ? body.lastBriefing : null,
- updatedAt: Date.now(),
+ updatedAt,
  });
  if (payload.length > MAX_BYTES) {
  return json({ error: 'This backup is too big. Remove some documents or clear old chat, then try again.' }, 413);
  }
 
  await env.REMINDER_KV.put(await dataKey(code), payload);
- return json({ ok: true });
+ return json({ ok: true, updatedAt });
 }

@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { Archive, ArchiveRestore, Check, Pencil, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Archive, ArchiveRestore, Check, Mic, MicOff, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { createRecognizer, type Recognizer } from '../lib/speech';
 import { useStore, type GoalInput } from '../store';
 import { goalProgress, milestoneProgress } from '../lib/calc';
 import { CADENCE_LABEL, CADENCE_SPAN, CATEGORY_COLORS } from '../lib/util';
@@ -25,6 +26,31 @@ export function Goals() {
  const [filter, setFilter] = useState<Filter>('all');
  const [modal, setModal] = useState<{ open: boolean; goal?: Goal }>({ open: false });
  const [openMilestones, setOpenMilestones] = useState<Record<string, boolean>>({});
+ const [query, setQuery] = useState('');
+ const [listening, setListening] = useState(false);
+ const recRef = useRef<Recognizer | null>(null);
+
+ useEffect(() => () => recRef.current?.stop(), []);
+
+ const toggleMic = () => {
+   if (listening) {
+     recRef.current?.stop();
+     setListening(false);
+     return;
+   }
+   if (!recRef.current) {
+     recRef.current = createRecognizer({
+       onFinal: (t) => setQuery((prev) => (prev ? prev + ' ' : '') + t),
+       onListeningChange: setListening,
+       onError: () => notify('Microphone is blocked. Allow it in your browser settings.'),
+     });
+   }
+   if (!recRef.current.supported) {
+     notify('Voice input is not supported in this browser. Use Chrome, Edge or Safari, or type your search.');
+     return;
+   }
+   recRef.current.start();
+ };
 
   const now = new Date();
   const { goals, checkins } = state;
@@ -41,7 +67,15 @@ export function Goals() {
  archived: goals.filter((g) => g.archived).length,
  };
 
+  const q = query.trim().toLowerCase();
+  const matchesQuery = (g: Goal) =>
+    !q ||
+    g.title.toLowerCase().includes(q) ||
+    (g.notes || '').toLowerCase().includes(q) ||
+    g.category.toLowerCase().includes(q);
+
   const shown = goals.filter((g) => {
+    if (!matchesQuery(g)) return false;
     if (filter === 'archived') return !!g.archived;
     if (g.archived) return false;
     return filter === 'all' || g.cadence === filter;
@@ -86,6 +120,31 @@ export function Goals() {
         </div>
       </div>
 
+      <div className="goal-search">
+        <Search size={17} className="goal-search-icon" />
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={listening ? 'Listening… say a goal name' : 'Search goals by title, notes or category'}
+          aria-label="Search goals"
+        />
+        {query && (
+          <button type="button" className="icon-btn goal-search-clear" onClick={() => setQuery('')} title="Clear search" aria-label="Clear search">
+            <X size={16} />
+          </button>
+        )}
+        <button
+          type="button"
+          className={`icon-btn goal-search-mic ${listening ? 'is-rec' : ''}`}
+          onClick={toggleMic}
+          title={listening ? 'Stop voice search' : 'Search by voice'}
+          aria-label={listening ? 'Stop voice search' : 'Search by voice'}
+        >
+          {listening ? <MicOff size={17} /> : <Mic size={17} />}
+        </button>
+      </div>
+
       <div className="chips filter-chips">
         {FILTERS.map((f) => (
           <button key={f.id} className={`chip ${filter === f.id ? 'active' : ''}`} onClick={() => setFilter(f.id)}>
@@ -98,16 +157,24 @@ export function Goals() {
       {shown.length === 0 ? (
         <div className="card empty-card">
           <p>
-            {filter === 'archived'
-              ? 'No archived goals.'
-              : filter === 'all'
-                ? 'No goals yet. Create your first goal and start building the habit.'
-                : `No ${filter === 'once' ? 'one-time' : filter} goals yet.`}
+            {q
+              ? `No goals match “${query.trim()}”. Try another word or clear the search.`
+              : filter === 'archived'
+                ? 'No archived goals.'
+                : filter === 'all'
+                  ? 'No goals yet. Create your first goal and start building the habit.'
+                  : `No ${filter === 'once' ? 'one-time' : filter} goals yet.`}
           </p>
-          {filter !== 'archived' && (
-            <button className="btn btn-primary" onClick={() => setModal({ open: true })}>
-              <Plus size={16} /> New goal
+          {q ? (
+            <button className="btn btn-soft" onClick={() => setQuery('')}>
+              <X size={16} /> Clear search
             </button>
+          ) : (
+            filter !== 'archived' && (
+              <button className="btn btn-primary" onClick={() => setModal({ open: true })}>
+                <Plus size={16} /> New goal
+              </button>
+            )
           )}
         </div>
       ) : (
