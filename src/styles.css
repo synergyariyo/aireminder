@@ -895,6 +895,7 @@ select {
   border-radius: 13px;
   border: 1px solid transparent;
   background: var(--surface-2);
+  color: var(--text);
   text-align: left;
   transition: background 0.15s, border-color 0.15s;
 }
@@ -2282,7 +2283,8 @@ select {
  --grad: linear-gradient(135deg, #6366f1, #8b5cf6);
 }
 
-:root[data-theme='dark'] .task:hover { background: var(--surface-2); }
+:root[data-theme='dark'] .task:hover { background: var(--surface-2); border-color: #333b52; }
+:root[data-theme='dark'] .task-check { border-color: #4a536e; }
 :root[data-theme='dark'] .msg.user .bubble { color: #fff; }
 :root[data-theme='dark'] input,
 :root[data-theme='dark'] textarea,
