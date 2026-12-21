@@ -77,6 +77,12 @@ export interface Settings {
   avatar: string;
   /** True when the user chose to work offline. Reminder then uses the local helper without internet. */
   offlineMode: boolean;
+  /** Built-in background scene id: 'none', 'aurora', 'sunset', 'ocean', 'forest', 'blossom' or 'midnight'. */
+  themePreset: string;
+  /** Your own app background picture as a small image data URL. Empty means none. */
+  appBg: string;
+  /** Your own chat background picture as a small image data URL. Empty means none. */
+  chatBg: string;
 }
 
 export interface AppState {

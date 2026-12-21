@@ -61,6 +61,17 @@ function cleanAvatar(v) {
   return s;
 }
 
+const BG_PRESETS = ['none', 'aurora', 'sunset', 'ocean', 'forest', 'blossom', 'midnight'];
+
+/** A background picture data URL. Anything else becomes empty (uses no picture). */
+function cleanImage(v, max) {
+  if (typeof v !== 'string') return '';
+  const s = v.trim();
+  if (!/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/.test(s)) return '';
+  if (s.length > max) return ''; // keep KV storage small
+  return s;
+}
+
 export function cleanSettings(input) {
   const s = input && typeof input === 'object' ? input : {};
   const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -78,6 +89,9 @@ export function cleanSettings(input) {
     theme: s.theme === 'dark' || s.theme === 'light' ? s.theme : 'system',
     avatar: cleanAvatar(s.avatar),
     offlineMode: s.offlineMode === true,
+    themePreset: BG_PRESETS.includes(s.themePreset) ? s.themePreset : 'none',
+    appBg: cleanImage(s.appBg, 300000),
+    chatBg: cleanImage(s.chatBg, 300000),
     updatedAt: Date.now(),
   };
 }

@@ -130,6 +130,9 @@ function cloudSettings(pub: any): Settings {
      theme: pub?.theme === 'dark' || pub?.theme === 'light' ? pub.theme : 'system',
     avatar: typeof pub?.avatar === 'string' ? pub.avatar : '',
     offlineMode: pub?.offlineMode === true,
+    themePreset: typeof pub?.themePreset === 'string' ? pub.themePreset : 'none',
+    appBg: typeof pub?.appBg === 'string' ? pub.appBg : '',
+    chatBg: typeof pub?.chatBg === 'string' ? pub.chatBg : '',
   };
 }
 
@@ -152,6 +155,9 @@ export async function saveCloudSettings(draft: Partial<Settings>): Promise<Setti
      'theme',
     'avatar',
     'offlineMode',
+    'themePreset',
+    'appBg',
+    'chatBg',
     'plan',
  'onboarded',
  ];

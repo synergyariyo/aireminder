@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowUp, AudioLines, Eraser, Globe, Mic, MicOff, Paperclip, Sparkles, Square, X } from 'lucide-react';
+import { ArrowUp, AudioLines, Eraser, Globe, Mic, MicOff, Paperclip, Square, X } from 'lucide-react';
+import { AILogo } from './Logo';
 import { useStore } from '../store';
 import { isOnline } from '../lib/ai';
 import { createRecognizer, type Recognizer } from '../lib/speech';
@@ -204,8 +205,8 @@ export function Chat() {
         <div className="chat-scroll">
           {!state.messages.length && (
             <div className="chat-empty">
-              <div className="orb-mini">
-                <Sparkles size={22} />
+              <div className="orb-mini orb-logo">
+                <AILogo size={52} />
               </div>
               <h3>Hi{name ? `, ${name}` : ''}. What do you want to do today?</h3>
               <p>Ask for a plan. Add goals. Upload documents. Or switch on Live mode and talk to me.</p>
@@ -222,8 +223,8 @@ export function Chat() {
           {state.messages.map((m) => (
             <div key={m.id} className={`msg ${m.role}`}>
               {m.role === 'assistant' && (
-                <div className="avatar">
-                  <Sparkles size={15} />
+                <div className="avatar avatar-ai">
+                  <AILogo size={30} />
                 </div>
               )}
               <div className="bubble">
@@ -235,8 +236,8 @@ export function Chat() {
 
           {isBusy && (
             <div className="msg assistant">
-              <div className="avatar">
-                <Sparkles size={15} />
+              <div className="avatar avatar-ai">
+                <AILogo size={30} />
               </div>
               <div className="bubble typing">
                 <span />

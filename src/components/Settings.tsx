@@ -1,12 +1,49 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, Camera, ChevronLeft, Download, KeyRound, LogOut, Monitor, Moon, RotateCcw, Sun, Trash2, Upload, User, Volume2, WifiOff } from 'lucide-react';
+import { Bell, Camera, ChevronLeft, Download, Image as ImageIcon, KeyRound, LogOut, Monitor, Moon, Palette, RotateCcw, Sun, Trash2, Upload, User, Volume2, WifiOff } from 'lucide-react';
 import { useStore } from '../store';
 import { saveCloudSettings } from '../lib/cloud';
+import { THEME_PRESETS } from '../lib/themes';
 import { getVoices, sortedVoices, speak } from '../lib/speech';
 import { notifyPermission, requestNotifyPermission, showNotification, type NotifyPermission } from '../lib/notify';
 import { dayKey } from '../lib/date';
 
 const MAX_AVATAR_CHARS = 120000;
+const MAX_BG_CHARS = 240000;
+
+/** Shrink a chosen background picture so it looks good and stays small in Cloudflare storage. */
+async function resizeBackground(file: File): Promise<string> {
+ if (!file.type.startsWith('image/')) throw new Error('Pick an image file.');
+ const url = URL.createObjectURL(file);
+ try {
+ const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+ const el = new Image();
+ el.onload = () => resolve(el);
+ el.onerror = () => reject(new Error('That image could not be opened.'));
+ el.src = url;
+ });
+ let maxSide = 1440;
+ let quality = 0.72;
+ for (let attempt = 0; attempt < 7; attempt++) {
+ const side = Math.max(img.naturalWidth || maxSide, img.naturalHeight || maxSide);
+ const scale = Math.min(1, maxSide / side);
+ const w = Math.max(1, Math.round((img.naturalWidth || maxSide) * scale));
+ const h = Math.max(1, Math.round((img.naturalHeight || maxSide) * scale));
+ const canvas = document.createElement('canvas');
+ canvas.width = w;
+ canvas.height = h;
+ const ctx = canvas.getContext('2d');
+ if (!ctx) throw new Error('Your browser could not resize the image.');
+ ctx.drawImage(img, 0, 0, w, h);
+ const out = canvas.toDataURL('image/jpeg', quality);
+ if (out.length <= MAX_BG_CHARS) return out;
+ if (quality > 0.5) quality -= 0.08;
+ else maxSide = Math.round(maxSide * 0.8);
+ }
+ throw new Error('That picture is too big. Pick a smaller one.');
+ } finally {
+ URL.revokeObjectURL(url);
+ }
+}
 
 /** Shrink the chosen picture to a small square JPEG so Cloudflare storage stays small. */
 async function resizeAvatar(file: File): Promise<string> {
@@ -64,6 +101,9 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  const importRef = useRef<HTMLInputElement | null>(null);
  const avatarRef = useRef<HTMLInputElement | null>(null);
  const [savingAvatar, setSavingAvatar] = useState(false);
+ const appBgRef = useRef<HTMLInputElement | null>(null);
+ const chatBgRef = useRef<HTMLInputElement | null>(null);
+ const [savingBg, setSavingBg] = useState<'' | 'app' | 'chat'>('');
 
  useEffect(() => {
  const load = () => setVoices(getVoices());
@@ -119,6 +159,39 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  updateSettings({ theme });
  void saveCloudSettings({ theme }).catch(() => undefined);
  notify(theme === 'system' ? 'Theme follows your phone or computer.' : `${theme === 'dark' ? 'Dark' : 'Light'} mode is on.`);
+ };
+
+ /** Built-in background scene. Pure CSS, so it uses no storage and works offline. */
+ const choosePreset = (id: string) => {
+ updateSettings({ themePreset: id });
+ void saveCloudSettings({ themePreset: id }).catch(() => undefined);
+ };
+
+ const onBgFile = async (kind: 'app' | 'chat', file: File) => {
+ setSavingBg(kind);
+ try {
+ const image = await resizeBackground(file);
+ const patch = kind === 'app' ? { appBg: image } : { chatBg: image };
+ await saveCloudSettings(patch);
+ updateSettings(patch);
+ notify(kind === 'app' ? 'App background saved.' : 'Chat background saved.');
+ } catch (e) {
+ notify(e instanceof Error ? e.message : 'The picture could not be saved.');
+ }
+ setSavingBg('');
+ };
+
+ const removeBg = async (kind: 'app' | 'chat') => {
+ setSavingBg(kind);
+ try {
+ const patch = kind === 'app' ? { appBg: '' } : { chatBg: '' };
+ await saveCloudSettings(patch);
+ updateSettings(patch);
+ notify(kind === 'app' ? 'App background removed.' : 'Chat background removed.');
+ } catch (e) {
+ notify(e instanceof Error ? e.message : 'The picture could not be removed.');
+ }
+ setSavingBg('');
  };
 
  /** Connect your own API key. It is stored in Cloudflare only, never in this browser. */
@@ -380,6 +453,93 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  <button type="button" className={s.theme === 'system' ? 'active' : ''} onClick={() => chooseTheme('system')}>
  <Monitor size={15} /> Auto
  </button>
+ </div>
+
+ <div className="set-divider" />
+ <div className="bg-title">
+ <Palette size={15} /> <strong>Background themes</strong>
+ </div>
+ <p className="fine">Pick a built-in scene. It changes the app and chat background in light and dark mode, and works offline.</p>
+ <div className="theme-presets" role="group" aria-label="Background themes">
+ {THEME_PRESETS.map((p) => (
+ <button
+ key={p.id}
+ type="button"
+ className={`theme-preset ${(s.themePreset || 'none') === p.id ? 'is-active' : ''}`}
+ onClick={() => choosePreset(p.id)}
+ >
+ <span className="theme-swatch" style={{ background: p.swatch }} />
+ <span className="theme-name">{p.name}</span>
+ </button>
+ ))}
+ </div>
+
+ <div className="set-divider" />
+ <div className="bg-title">
+ <ImageIcon size={15} /> <strong>Your own background pictures</strong>
+ </div>
+ <p className="fine">Upload a picture from your device. It is shrunk and saved in Cloudflare with your account, so it follows you to every device. A custom picture replaces the built-in scene.</p>
+
+ <div className="set-row bg-row">
+ <span className="bg-preview" style={s.appBg ? { backgroundImage: `url(${s.appBg})` } : undefined}>
+ {!s.appBg && <ImageIcon size={16} />}
+ </span>
+ <div>
+ <strong>App background</strong>
+ <p className="fine">Shown behind the whole app.</p>
+ </div>
+ <div className="set-actions">
+ <button className="btn btn-ghost" onClick={() => appBgRef.current?.click()} disabled={savingBg !== ''}>
+ <Upload size={15} /> {savingBg === 'app' ? 'Saving…' : s.appBg ? 'Change image' : 'Upload image'}
+ </button>
+ {s.appBg && (
+ <button className="btn btn-ghost" onClick={() => void removeBg('app')} disabled={savingBg !== ''}>
+ <Trash2 size={15} /> Remove
+ </button>
+ )}
+ <input
+ ref={appBgRef}
+ type="file"
+ accept="image/*"
+ hidden
+ onChange={(e) => {
+ const f = e.target.files?.[0];
+ if (f) void onBgFile('app', f);
+ e.target.value = '';
+ }}
+ />
+ </div>
+ </div>
+
+ <div className="set-row bg-row">
+ <span className="bg-preview" style={s.chatBg ? { backgroundImage: `url(${s.chatBg})` } : undefined}>
+ {!s.chatBg && <ImageIcon size={16} />}
+ </span>
+ <div>
+ <strong>Chat background</strong>
+ <p className="fine">Shown behind your chat messages.</p>
+ </div>
+ <div className="set-actions">
+ <button className="btn btn-ghost" onClick={() => chatBgRef.current?.click()} disabled={savingBg !== ''}>
+ <Upload size={15} /> {savingBg === 'chat' ? 'Saving…' : s.chatBg ? 'Change image' : 'Upload image'}
+ </button>
+ {s.chatBg && (
+ <button className="btn btn-ghost" onClick={() => void removeBg('chat')} disabled={savingBg !== ''}>
+ <Trash2 size={15} /> Remove
+ </button>
+ )}
+ <input
+ ref={chatBgRef}
+ type="file"
+ accept="image/*"
+ hidden
+ onChange={(e) => {
+ const f = e.target.files?.[0];
+ if (f) void onBgFile('chat', f);
+ e.target.value = '';
+ }}
+ />
+ </div>
  </div>
  </section>
 

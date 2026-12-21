@@ -41,6 +41,9 @@ const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
   avatar: '',
   offlineMode: false,
+  themePreset: 'none',
+  appBg: '',
+  chatBg: '',
 };
 
 function emptyState(settings: Settings = DEFAULT_SETTINGS): AppState {
@@ -280,6 +283,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
    'theme',
   'avatar',
   'offlineMode',
+  'themePreset',
+  'appBg',
+  'chatBg',
   'plan',
   'onboarded',
   ];
@@ -417,6 +423,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  mq.addEventListener('change', applyTheme);
  return () => mq.removeEventListener('change', applyTheme);
  }, [state.settings.theme]);
+
+  // Apply the chosen background scene and custom app/chat pictures.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute('data-preset', state.settings.themePreset || 'none');
+    if (state.settings.appBg) {
+      root.style.setProperty('--app-bg-image', `url("${state.settings.appBg}") center / cover no-repeat fixed`);
+    } else {
+      root.style.removeProperty('--app-bg-image');
+    }
+    if (state.settings.chatBg) {
+      root.style.setProperty('--chat-bg-image', `url("${state.settings.chatBg}") center / cover no-repeat`);
+    } else {
+      root.style.removeProperty('--chat-bg-image');
+    }
+  }, [state.settings.themePreset, state.settings.appBg, state.settings.chatBg]);
 
  const notify = useCallback((msg: string) => {
     setToast(msg);

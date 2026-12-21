@@ -12,6 +12,7 @@ import { LiveOverlay } from './components/LiveOverlay';
 import { RichText } from './components/RichText';
 import { AuthPage, Site } from './components/site/Site';
 import { AdminPage } from './components/site/Admin';
+import { AILogo } from './components/Logo';
 
 function Welcome({ onDone }: { onDone: (name: string) => void }) {
   const [name, setName] = useState('');
@@ -51,7 +52,7 @@ export default function App() {
  if (!authReady) {
  return (
  <div className="app-loading">
- <img src="/icon.png" alt="" />
+ <AILogo size={64} />
  <p>Loading your workspace…</p>
  </div>
  );

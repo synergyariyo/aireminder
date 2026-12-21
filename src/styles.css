@@ -2372,3 +2372,286 @@ select {
     height: 42px;
   }
 }
+
+/* ---------------- Animated brand logo ---------------- */
+.ai-logo {
+  display: block;
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.ai-logo-orbit,
+.ai-logo-spark,
+.ai-logo-glow {
+  transform-origin: 32px 32px;
+}
+
+.ai-logo-orbit {
+  animation: ai-logo-orbit 10s linear infinite;
+  will-change: transform;
+}
+
+.ai-logo-spark {
+  animation: ai-logo-pulse 3.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ai-logo-glow {
+  animation: ai-logo-glow 3.4s ease-in-out infinite;
+}
+
+@keyframes ai-logo-orbit {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes ai-logo-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.12); }
+}
+
+@keyframes ai-logo-glow {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.9; }
+}
+
+/* Static logo fallback when the device asks for less motion. */
+@media (prefers-reduced-motion: reduce) {
+  .ai-logo-orbit,
+  .ai-logo-spark,
+  .ai-logo-glow {
+    animation: none !important;
+  }
+}
+
+/* AI logo beside replies and in the empty chat. */
+.avatar.avatar-ai {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.orb-mini.orb-logo {
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  display: block;
+  padding: 0;
+}
+
+/* ---------------- Phone launch splash ---------------- */
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background:
+    radial-gradient(520px 380px at 50% 35%, var(--body-glow-1) 0%, transparent 70%),
+    radial-gradient(420px 320px at 20% 90%, var(--body-glow-2) 0%, transparent 70%),
+    var(--bg);
+  opacity: 1;
+  transition: opacity 0.42s ease, visibility 0.42s ease;
+}
+
+.splash.is-leaving {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.splash-logo {
+  animation: splash-in 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  filter: drop-shadow(0 16px 28px rgba(79, 70, 229, 0.35));
+}
+
+.splash-name {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+
+.splash-tag {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+@keyframes splash-in {
+  from { transform: scale(0.82); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash-logo { animation: none; }
+}
+
+/* ---------------- Background themes (built-in scenes) ---------------- */
+:root {
+  --app-bg-image: linear-gradient(transparent, transparent);
+  --chat-bg-image: linear-gradient(transparent, transparent);
+}
+
+body {
+  background-image:
+    var(--app-bg-image),
+    radial-gradient(1100px 520px at 100% -10%, var(--body-glow-1) 0%, transparent 60%),
+    radial-gradient(900px 420px at -10% 110%, var(--body-glow-2) 0%, transparent 55%);
+  background-color: var(--bg);
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+}
+
+.chat-scroll {
+  background-image:
+    var(--chat-bg-image),
+    radial-gradient(600px 220px at 50% 0%, var(--glow) 0%, transparent 70%);
+  background-color: var(--surface);
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-position: center;
+}
+
+:root[data-preset='aurora'] {
+  --app-bg-image:
+    radial-gradient(900px 520px at 10% 6%, rgba(129, 140, 248, 0.42), transparent 62%),
+    radial-gradient(820px 500px at 92% 18%, rgba(52, 211, 153, 0.32), transparent 62%),
+    radial-gradient(700px 480px at 46% 102%, rgba(244, 114, 182, 0.24), transparent 65%);
+  --chat-bg-image:
+    radial-gradient(560px 260px at 12% 0%, rgba(129, 140, 248, 0.24), transparent 70%),
+    radial-gradient(520px 280px at 92% 100%, rgba(52, 211, 153, 0.18), transparent 70%);
+}
+
+:root[data-preset='sunset'] {
+  --app-bg-image:
+    radial-gradient(900px 520px at 12% 8%, rgba(251, 146, 60, 0.42), transparent 62%),
+    radial-gradient(820px 500px at 90% 22%, rgba(244, 63, 94, 0.34), transparent 62%),
+    radial-gradient(700px 480px at 50% 102%, rgba(251, 191, 36, 0.28), transparent 65%);
+  --chat-bg-image:
+    radial-gradient(560px 260px at 14% 0%, rgba(251, 146, 60, 0.24), transparent 70%),
+    radial-gradient(520px 280px at 92% 100%, rgba(244, 63, 94, 0.18), transparent 70%);
+}
+
+:root[data-preset='ocean'] {
+  --app-bg-image:
+    radial-gradient(900px 520px at 10% 8%, rgba(56, 189, 248, 0.42), transparent 62%),
+    radial-gradient(820px 500px at 92% 20%, rgba(37, 99, 235, 0.34), transparent 62%),
+    radial-gradient(700px 480px at 48% 102%, rgba(45, 212, 191, 0.3), transparent 65%);
+  --chat-bg-image:
+    radial-gradient(560px 260px at 12% 0%, rgba(56, 189, 248, 0.24), transparent 70%),
+    radial-gradient(520px 280px at 92% 100%, rgba(37, 99, 235, 0.18), transparent 70%);
+}
+
+:root[data-preset='forest'] {
+  --app-bg-image:
+    radial-gradient(900px 520px at 12% 6%, rgba(34, 197, 94, 0.4), transparent 62%),
+    radial-gradient(820px 500px at 90% 22%, rgba(13, 148, 136, 0.34), transparent 62%),
+    radial-gradient(700px 480px at 50% 102%, rgba(163, 230, 53, 0.26), transparent 65%);
+  --chat-bg-image:
+    radial-gradient(560px 260px at 12% 0%, rgba(34, 197, 94, 0.22), transparent 70%),
+    radial-gradient(520px 280px at 92% 100%, rgba(13, 148, 136, 0.18), transparent 70%);
+}
+
+:root[data-preset='blossom'] {
+  --app-bg-image:
+    radial-gradient(900px 520px at 10% 8%, rgba(244, 114, 182, 0.4), transparent 62%),
+    radial-gradient(820px 500px at 92% 20%, rgba(167, 139, 250, 0.36), transparent 62%),
+    radial-gradient(700px 480px at 50% 102%, rgba(253, 186, 116, 0.28), transparent 65%);
+  --chat-bg-image:
+    radial-gradient(560px 260px at 12% 0%, rgba(244, 114, 182, 0.22), transparent 70%),
+    radial-gradient(520px 280px at 92% 100%, rgba(167, 139, 250, 0.2), transparent 70%);
+}
+
+:root[data-preset='midnight'] {
+  --app-bg-image:
+    radial-gradient(900px 520px at 12% 6%, rgba(67, 56, 202, 0.55), transparent 62%),
+    radial-gradient(820px 500px at 90% 20%, rgba(30, 64, 175, 0.48), transparent 62%),
+    radial-gradient(700px 480px at 52% 104%, rgba(126, 34, 206, 0.36), transparent 65%);
+  --chat-bg-image:
+    radial-gradient(560px 260px at 12% 0%, rgba(67, 56, 202, 0.34), transparent 70%),
+    radial-gradient(520px 280px at 92% 100%, rgba(126, 34, 206, 0.24), transparent 70%);
+}
+
+/* ---------------- Settings: theme presets & background uploads ---------------- */
+.set-divider {
+  height: 1px;
+  background: var(--line);
+  margin: 18px 0 14px;
+}
+
+.bg-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  margin-bottom: 4px;
+  color: var(--text);
+}
+
+.theme-presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 10px;
+  margin: 12px 0 4px;
+}
+
+.theme-preset {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 6px;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.theme-preset:hover {
+  border-color: #a5b4fc;
+}
+
+.theme-preset:active {
+  transform: scale(0.97);
+}
+
+.theme-preset.is-active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.theme-swatch {
+  display: block;
+  height: 46px;
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+
+.theme-name {
+  text-align: center;
+}
+
+.bg-preview {
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg-soft) center / cover no-repeat;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
