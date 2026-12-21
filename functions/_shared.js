@@ -301,8 +301,19 @@ export async function resolveCode(request, env) {
 
 export async function getUserByEmail(env, email) {
  if (!env || !env.REMINDER_KV) return null;
- const raw = await env.REMINDER_KV.get('user:' + String(email).toLowerCase());
- return raw ? JSON.parse(raw) : null;
+ let raw = '';
+ try {
+ raw = await env.REMINDER_KV.get('user:' + String(email).toLowerCase());
+ } catch {
+ return null; // KV hiccup: treat as missing instead of crashing
+ }
+ if (!raw) return null;
+ try {
+ const u = JSON.parse(raw);
+ return u && typeof u === 'object' ? u : null;
+ } catch {
+ return null; // corrupt record: never crash the request
+ }
 }
 
 export function publicUser(u) {

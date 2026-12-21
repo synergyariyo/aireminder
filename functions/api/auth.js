@@ -138,15 +138,19 @@ async function authPost(context) {
   if (!user || !user.passHash || !user.salt) return json({ error: 'The email or password is not correct.' }, 401);
   const check = await verifyUserPassword(user, password);
   if (!check.ok) return json({ error: 'The email or password is not correct.' }, 401);
-  // Upgrade old password hashes to the stronger round count when the user signs in.
-  if (check.needsRehash) {
-   user.salt = randomHex(16);
-   user.passHash = await hashPassword(password, user.salt);
-   user.iter = PASSWORD_ITERATIONS;
-  }
-  user.lastLogin = Date.now();
-  await env.REMINDER_KV.put('user:' + email, JSON.stringify(user));
-  return startSession(env, email, { ok: true, user: publicUser(user) });
+   // Upgrade old password hashes to the stronger round count when the user signs in.
+ if (check.needsRehash) {
+ user.salt = randomHex(16);
+ user.passHash = await hashPassword(password, user.salt);
+ user.iter = PASSWORD_ITERATIONS;
+ }
+ user.lastLogin = Date.now();
+ try {
+ await env.REMINDER_KV.put('user:' + email, JSON.stringify(user));
+ } catch {
+ return json({ error: 'Storage did not save. Please try again in a minute.' }, 500);
+ }
+ return startSession(env, email, { ok: true, user: publicUser(user) });
  }
 
  if (mode === 'change') {
@@ -170,9 +174,17 @@ async function authPost(context) {
   user.salt = randomHex(16);
   user.passHash = await hashPassword(next, user.salt);
   user.iter = PASSWORD_ITERATIONS;
+  try {
   await env.REMINDER_KV.put('user:' + user.email, JSON.stringify(user));
+  } catch {
+  return json({ error: 'Storage did not save. Please try again in a minute.' }, 500);
+  }
   // Sign out every other device that used the old password.
+  try {
   await revokeUserSessions(env, user.email);
+  } catch {
+  /* do not fail the change if session cleanup hiccups */
+  }
   return startSession(env, user.email, { ok: true, user: publicUser(user) });
  }
 
@@ -247,10 +259,18 @@ async function authPost(context) {
   user.salt = randomHex(16);
   user.passHash = await hashPassword(next, user.salt);
   user.iter = PASSWORD_ITERATIONS;
+  try {
   await env.REMINDER_KV.put('user:' + user.email, JSON.stringify(user));
+  } catch {
+  return json({ error: 'Storage did not save. Please try again in a minute.' }, 500);
+  }
+  try {
   await env.REMINDER_KV.delete('pwr:' + email);
   await removePwrIndex(env, email);
   await revokeUserSessions(env, user.email);
+  } catch {
+  /* cleanup is best-effort; the new password is already saved */
+  }
   return startSession(env, user.email, { ok: true, user: publicUser(user) });
  }
 
@@ -289,7 +309,11 @@ async function authPost(context) {
   createdAt: Date.now(),
   lastLogin: Date.now(),
  };
+ try {
  await addUser(env, email, user);
+ } catch {
+ return json({ error: 'Storage did not save. Please try again in a minute.' }, 500);
+ }
  return startSession(env, email, { ok: true, user: publicUser(user) });
 }
 
