@@ -90,6 +90,13 @@ export async function onRequestPost(context) {
  const ip = clientIp(request);
 
  if (mode === 'login') {
+  // A high limit for the whole address stops guessing many emails from one place.
+  // Real users do not sign in 100 times in 15 minutes.
+  const ipLimit = await rateLimit(env, 'login-ip:' + ip, 100, 900);
+  if (!ipLimit.ok) {
+   const t = tooMany(ipLimit.retryAfter);
+   return json({ error: t.error }, t.status);
+  }
   // Limit repeated guesses for this email from this address.
   const limit = await rateLimit(env, 'login:' + ip + ':' + email, 10, 900);
   if (!limit.ok) {

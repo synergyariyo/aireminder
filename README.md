@@ -26,7 +26,7 @@ Without an API key, the app uses a small offline helper. It can still add goals,
 ## Where data is stored
 
 - Goals, check-ins, documents, chats and settings are saved in the browser (`localStorage`).
-- When you press **Save connection** in Settings, the AI connection (base URL, API key, model, voice) is saved in **Cloudflare KV** through the Pages Functions in `functions/`. The browser then keeps only a short **sync code** and never stores the API key. Paste the same sync code on your phone or laptop ("Load connection") to use the same AI connection there.
+- When you sign in and save settings, your connection and data are saved in **Cloudflare KV** under your account. The same account works on every device. The browser never stores the API key.
 - AI calls go through Cloudflare (`/api/ai`), so the key never goes to the browser and providers that block browser (CORS) requests still work.
 - If Cloudflare storage is not set up, the app falls back to keeping the connection in this browser and says so.
 

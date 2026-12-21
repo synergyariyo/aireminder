@@ -202,7 +202,17 @@ export async function rateLimit(env, name, max, windowSec) {
 /* ---------------- Sessions ---------------- */
 
 const SESSION_INDEX_PREFIX = 'sessidx:';
+const SESSION_VERSION_PREFIX = 'sessver:';
 const MAX_SESSIONS = 30;
+
+/** A number that goes up each time all sessions of a user are ended. */
+async function readSessionVersion(env, email) {
+ try {
+  return Number(await env.REMINDER_KV.get(SESSION_VERSION_PREFIX + email)) || 0;
+ } catch {
+  return 0;
+ }
+}
 
 async function readSessionIndex(env, email) {
  try {
@@ -218,7 +228,8 @@ async function readSessionIndex(env, email) {
 export async function startSession(env, email, resBody) {
  const token = randomHex(24);
  const hash = await hashText(token);
- await env.REMINDER_KV.put('sess:' + hash, email, { expirationTtl: 60 * 86400 });
+ const ver = await readSessionVersion(env, email);
+ await env.REMINDER_KV.put('sess:' + hash, email + '|' + ver, { expirationTtl: 60 * 86400 });
  const list = await readSessionIndex(env, email);
  if (!list.includes(hash)) list.push(hash);
  await env.REMINDER_KV.put(SESSION_INDEX_PREFIX + email, JSON.stringify(list.slice(-MAX_SESSIONS)), {
@@ -232,8 +243,9 @@ export async function removeSession(env, request) {
  const token = parseCookies(request)[SESSION_COOKIE];
  if (!token || token.length < 20) return;
  const hash = await hashText(token);
- const email = await env.REMINDER_KV.get('sess:' + hash);
+ const raw = await env.REMINDER_KV.get('sess:' + hash);
  await env.REMINDER_KV.delete('sess:' + hash);
+ const email = raw ? raw.split('|')[0] : '';
  if (!email) return;
  const list = await readSessionIndex(env, email);
  const next = list.filter((h) => h !== hash);
@@ -243,6 +255,8 @@ export async function removeSession(env, request) {
 
 /** End every session for this user (used when a password changes or resets). */
 export async function revokeUserSessions(env, email) {
+ const ver = (await readSessionVersion(env, email)) + 1;
+ await env.REMINDER_KV.put(SESSION_VERSION_PREFIX + email, String(ver));
  const list = await readSessionIndex(env, email);
  await Promise.all(list.map((h) => env.REMINDER_KV.delete('sess:' + h)));
  await env.REMINDER_KV.delete(SESSION_INDEX_PREFIX + email);
@@ -263,14 +277,24 @@ export async function getSessionEmail(request, env) {
  if (!env || !env.REMINDER_KV) return '';
  const token = parseCookies(request)[SESSION_COOKIE];
  if (!token || token.length < 20) return '';
- const email = await env.REMINDER_KV.get('sess:' + (await hashText(token)));
- return email || '';
+ let raw = '';
+ try {
+  raw = (await env.REMINDER_KV.get('sess:' + (await hashText(token)))) || '';
+ } catch {
+  return '';
+ }
+ if (!raw) return '';
+ const cut = raw.lastIndexOf('|');
+ // Sessions made before session ends were versioned have no "|version" part.
+ if (cut < 0) return raw;
+ const email = raw.slice(0, cut);
+ const ver = raw.slice(cut + 1);
+ if (String(await readSessionVersion(env, email)) !== ver) return '';
+ return email;
 }
 
-/** Storage key source: a legacy sync code, or the signed-in user's email. */
+/** Storage key source: only the signed-in user's email. */
 export async function resolveCode(request, env) {
- const code = getCode(request);
- if (code.length >= 16) return code;
  const email = await getSessionEmail(request, env);
  return email ? 'user:' + email.toLowerCase() : '';
 }
