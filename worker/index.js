@@ -1,7 +1,33 @@
 // Cloudflare Worker entry for AI Reminder.
 // It serves the built app from ./dist and handles the /api routes with the same
 // code as the Pages Functions in functions/api/.
-import { json } from '../functions/_shared.js';
+import { json, SECURITY_HEADERS } from '../functions/_shared.js';
+
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com",
+  "img-src 'self' data: blob:",
+  "media-src 'self' blob:",
+  "connect-src 'self'",
+  "worker-src 'self'",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+
+async function serveAsset(env, request) {
+  const res = await env.ASSETS.fetch(request);
+  const headers = new Headers(res.headers);
+  if (!headers.has('Content-Security-Policy')) headers.set('Content-Security-Policy', CSP);
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
+    if (!headers.has(k)) headers.set(k, v);
+  }
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
 import { onRequestGet as getSettings, onRequestPut as putSettings } from '../functions/api/settings.js';
 import { onRequestPost as postAi } from '../functions/api/ai.js';
 import { onRequestGet as getData, onRequestPut as putData } from '../functions/api/data.js';
@@ -14,6 +40,20 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, '') || '/';
+
+    // Block cross-site form posts. The session cookie is SameSite=Lax; this adds a second lock.
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      const origin = request.headers.get('origin');
+      if (origin) {
+        let originHost = '';
+        try {
+          originHost = new URL(origin).host;
+        } catch {
+          originHost = '';
+        }
+        if (!originHost || originHost !== url.host) return json({ error: 'Cross-site request blocked.' }, 403);
+      }
+    }
 
     if (path === '/api/settings') {
       if (request.method === 'GET') return getSettings({ request, env });
@@ -53,6 +93,6 @@ export default {
  }
     if (path.startsWith('/api/')) return json({ error: 'Not found.' }, 404);
 
-    return env.ASSETS.fetch(request);
+    return serveAsset(env, request);
   },
 };

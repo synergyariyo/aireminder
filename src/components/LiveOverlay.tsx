@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Maximize2, Minimize2, Send, Square } from 'lucide-react';
 import { useStore } from '../store';
@@ -7,6 +7,45 @@ import { pipSupported, requestPipWindow } from '../lib/pip';
 import widgetCss from '../liveWidget.css?inline';
 
 const QUICK = ['What are my goals?', 'Plan my day', 'How am I doing?'];
+
+const MINI_SIZE = 54;
+type Pos = { x: number; y: number };
+
+/** Keep the floating logo inside the screen and away from the chat box, Send button and Live pill. */
+function avoidRects(x: number, y: number): Pos {
+  const margin = 8;
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  let nx = Math.min(Math.max(margin, x), Math.max(margin, w - MINI_SIZE - margin));
+  let ny = Math.min(Math.max(margin, y), Math.max(margin, h - MINI_SIZE - margin));
+  for (const sel of ['.composer', '.fab-live']) {
+    const el = document.querySelector(sel);
+    if (!el) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) continue;
+    const hit =
+      nx + MINI_SIZE > r.left - 6 && nx < r.right + 6 && ny + MINI_SIZE > r.top - 6 && ny < r.bottom + 6;
+    if (!hit) continue;
+    const above = r.top - MINI_SIZE - 10;
+    const left = r.left - MINI_SIZE - 10;
+    const right = r.right + 10;
+    if (above >= margin) ny = above;
+    else if (right + MINI_SIZE <= w - margin) nx = right;
+    else if (left >= margin) nx = left;
+  }
+  return { x: nx, y: ny };
+}
+
+/** Default spot: bottom-right, above the bottom nav bar and the chat box. */
+function defaultMiniPos(): Pos {
+  const margin = 12;
+  const nav = document.querySelector('.bottom-nav');
+  const navRect = nav ? nav.getBoundingClientRect() : null;
+  const navTop = navRect && navRect.height > 0 ? navRect.top : window.innerHeight;
+  const x = window.innerWidth - MINI_SIZE - margin;
+  const y = Math.min(window.innerHeight - MINI_SIZE - margin, navTop - MINI_SIZE - margin);
+  return avoidRects(x, y);
+}
 
 type PipState = { win: Window; mount: HTMLElement };
 
@@ -23,6 +62,9 @@ export function LiveOverlay() {
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [minimized, setMinimized] = useState(false);
+  const [pos, setPos] = useState<Pos | null>(null);
+  const dragRef = useRef<{ id: number; sx: number; sy: number; ox: number; oy: number; moved: boolean } | null>(null);
+  const movedRef = useRef(false);
   const [pip, setPip] = useState<PipState | null>(null);
   const [freshId, setFreshId] = useState<string | null>(null);
   const [canFloat] = useState(() => pipSupported());
@@ -102,6 +144,58 @@ export function LiveOverlay() {
     }
     lastIdRef.current = id;
   }, [latest]);
+
+  // Place the small logo in a safe spot, and keep it on screen when the window changes size.
+  useEffect(() => {
+    if (!minimized) return;
+    setPos((cur) => cur ?? defaultMiniPos());
+    const onResize = () => setPos((cur) => (cur ? avoidRects(cur.x, cur.y) : defaultMiniPos()));
+    window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onResize);
+    };
+  }, [minimized]);
+
+  const onMiniDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    if (pip) return;
+    const el = e.currentTarget;
+    const r = el.getBoundingClientRect();
+    const start = pos ?? { x: r.left, y: r.top };
+    dragRef.current = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: start.x, oy: start.y, moved: false };
+    movedRef.current = false;
+    try {
+      el.setPointerCapture(e.pointerId);
+    } catch {
+      /* older browsers */
+    }
+  };
+
+  const onMiniMove = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    const d = dragRef.current;
+    if (!d || d.id !== e.pointerId) return;
+    const dx = e.clientX - d.sx;
+    const dy = e.clientY - d.sy;
+    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+      d.moved = true;
+      movedRef.current = true;
+    }
+    if (!d.moved) return;
+    setPos(avoidRects(d.ox + dx, d.oy + dy));
+  };
+
+  const onMiniUp = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    const d = dragRef.current;
+    if (!d || d.id !== e.pointerId) return;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+    dragRef.current = null;
+    if (d.moved) window.setTimeout(() => { movedRef.current = false; }, 80);
+  };
 
   const usePip = (next: PipState | null) => {
     pipRef.current = next;
@@ -208,16 +302,24 @@ export function LiveOverlay() {
     </section>
   );
 
-  // Minimized: only a small dot stays on screen. Listening and check-ins keep running.
+  // Minimized: only a small dot stays on screen. Drag it anywhere. Listening and check-ins keep running.
  if (minimized) {
  const bubble = (
  <button
  className="lw-mini"
- onClick={() => setMinimized(false)}
- aria-label="Open live mode"
- title="Live mode is still running. Click to open."
+ style={!pip && pos ? { left: pos.x, top: pos.y, right: 'auto', bottom: 'auto', touchAction: 'none' } : undefined}
+ onPointerDown={onMiniDown}
+ onPointerMove={onMiniMove}
+ onPointerUp={onMiniUp}
+ onPointerCancel={onMiniUp}
+ onClick={() => {
+   if (movedRef.current) return;
+   setMinimized(false);
+ }}
+ aria-label="Open live mode. Drag to move."
+ title="Drag to move. Click to open live mode."
  >
- <img src="/icon.png" alt="" className="lw-mini-img" />
+ <img src="/icon.png" alt="" className="lw-mini-img" draggable={false} />
  <span className={`lw-mini-ring ${listening && !isBusy && !speaking ? 'is-on' : ''}`} />
  </button>
  );

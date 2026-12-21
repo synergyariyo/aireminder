@@ -2657,3 +2657,19 @@ body {
   place-items: center;
   color: var(--muted);
 }
+
+/* Forgot password link, admin reset code. */
+.forgot-link { display: inline-block; margin: 2px 0 6px; }
+.reset-row { align-items: center; gap: 10px; flex-wrap: wrap; }
+.reset-code {
+  display: inline-block;
+  padding: 6px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  font-weight: 700;
+}

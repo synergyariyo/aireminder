@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { ChevronLeft, KeyRound, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
-import { adminAction, adminList, type AdminUserRow } from '../../lib/cloud';
+import { adminAction, adminList, type AdminPasswordRequest, type AdminUserRow } from '../../lib/cloud';
 
 export function AdminPage({ onBack }: { onBack: () => void }) {
  const [rows, setRows] = useState<AdminUserRow[]>([]);
+ const [requests, setRequests] = useState<AdminPasswordRequest[]>([]);
+ const [codes, setCodes] = useState<Record<string, string>>({});
  const [shared, setShared] = useState<{ apiBaseUrl: string; hasKey: boolean; model: string; proModel: string } | null>(null);
  const [base, setBase] = useState('');
  const [key, setKey] = useState('');
@@ -18,6 +20,7 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
  const r = await adminList();
  setRows(r.users);
  setShared(r.shared);
+ setRequests(r.passwordRequests);
  setBase(r.shared?.apiBaseUrl || 'https://brewkeg.dev/v1');
  setModel(r.shared?.model || 'brewkeg-nano');
  setProModel(r.shared?.proModel || 'brewkeg-pro');
@@ -33,12 +36,21 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
  const act = async (body: Record<string, any>) => {
  setBusy(true);
  try {
- await adminAction(body);
+ const res = await adminAction(body);
  await load();
+ return res;
  } catch (e) {
  setErr(e instanceof Error ? e.message : 'The action failed.');
- }
+ } finally {
  setBusy(false);
+ }
+ return null;
+ };
+
+ const makeResetCode = async (email: string) => {
+ setErr('');
+ const res = await act({ action: 'resetCode', email });
+ if (res && res.code) setCodes((c) => ({ ...c, [email]: String(res.code) }));
  };
 
  const saveShared = () => {
@@ -65,6 +77,36 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
  </div>
 
  {err && <p className="test-result bad">{err}</p>}
+
+ <section className="card set-card">
+ <div className="set-head">
+ <span className="set-icon">
+ <ShieldCheck size={18} />
+ </span>
+ <div>
+ <h3>Password reset requests ({requests.length})</h3>
+ <p className="muted">A user who forgot their password asks first. Make a one-time code, then send it to them. The code expires in 15 minutes.</p>
+ </div>
+ </div>
+ {!requests.length && <p className="muted">No reset requests right now.</p>}
+ {requests.map((r) => (
+ <div className="set-row reset-row" key={r.email}>
+ <div>
+ <strong>{r.email}</strong>
+ <p className="fine">
+ {r.requestedAt ? `Asked ${new Date(r.requestedAt).toLocaleString()}` : 'Asked for a reset'}
+ {r.codeReady ? ' · code is active' : ''}
+ </p>
+ </div>
+ <div className="set-actions">
+ <button className="btn btn-ghost" onClick={() => void makeResetCode(r.email)} disabled={busy}>
+ <KeyRound size={15} /> Make reset code
+ </button>
+ {codes[r.email] && <code className="reset-code">{codes[r.email]}</code>}
+ </div>
+ </div>
+ ))}
+ </section>
 
  <section className="card set-card">
  <div className="set-head">

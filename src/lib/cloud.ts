@@ -76,6 +76,21 @@ export async function logout(): Promise<void> {
  await callRaw('DELETE', '/auth').catch(() => undefined);
 }
 
+/** Change the password while signed in. All other devices are signed out. */
+export async function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+ await call('POST', '/auth', { mode: 'change', currentPassword, newPassword });
+}
+
+/** Ask the admin for a password reset code. Always succeeds so emails cannot be checked. */
+export async function requestPasswordReset(email: string): Promise<void> {
+ await call('POST', '/auth', { mode: 'reset-request', email });
+}
+
+/** Set a new password with a one-time code from the admin. Signs this device in. */
+export async function resetPassword(email: string, code: string, newPassword: string): Promise<void> {
+ await call('POST', '/auth', { mode: 'reset', email, code, newPassword });
+}
+
 /** Returns the signed-in user, or null when nobody is signed in. */
 export async function getMe(): Promise<AccountUser | null> {
  try {
@@ -100,14 +115,29 @@ export interface AdminUserRow {
  lastLogin: number;
 }
 
-export async function adminList(): Promise<{ users: AdminUserRow[]; shared: { apiBaseUrl: string; hasKey: boolean; model: string; proModel: string } | null }> {
- const res = await call('GET', '/admin');
- const j: any = await res.json().catch(() => null);
- return { users: Array.isArray(j?.users) ? j.users : [], shared: j?.shared || null };
+export interface AdminPasswordRequest {
+ email: string;
+ requestedAt: number;
+ codeReady: boolean;
 }
 
-export async function adminAction(body: Record<string, any>): Promise<void> {
- await call('POST', '/admin', body);
+export async function adminList(): Promise<{
+ users: AdminUserRow[];
+ shared: { apiBaseUrl: string; hasKey: boolean; model: string; proModel: string } | null;
+ passwordRequests: AdminPasswordRequest[];
+}> {
+ const res = await call('GET', '/admin');
+ const j: any = await res.json().catch(() => null);
+ return {
+  users: Array.isArray(j?.users) ? j.users : [],
+  shared: j?.shared || null,
+  passwordRequests: Array.isArray(j?.passwordRequests) ? j.passwordRequests : [],
+ };
+}
+
+export async function adminAction(body: Record<string, any>): Promise<any> {
+ const res = await call('POST', '/admin', body);
+ return res.json().catch(() => null);
 }
 
 /* ---------------- Settings ---------------- */

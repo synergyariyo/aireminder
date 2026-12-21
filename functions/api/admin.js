@@ -2,7 +2,10 @@ import {
  dataKey,
  getSessionEmail,
  getUserByEmail,
+ hashText,
  json,
+ randomHex,
+ revokeUserSessions,
  storageKey,
 } from '../_shared.js';
 
@@ -54,7 +57,27 @@ export async function onRequestGet(context) {
  } catch {
  shared = null;
  }
- return json({ users, shared });
+ // Users who asked for a password reset. The admin makes a one-time code for them.
+ let passwordRequests = [];
+ try {
+ const rawIdx = await env.REMINDER_KV.get('pwr:index');
+ const emails = rawIdx ? JSON.parse(rawIdx) : [];
+ for (const e of Array.isArray(emails) ? emails : []) {
+ const raw = await env.REMINDER_KV.get('pwr:' + e);
+ if (!raw) continue;
+ const rec = JSON.parse(raw);
+ const u = await getUserByEmail(env, e);
+ if (!u) continue;
+ passwordRequests.push({
+ email: e,
+ requestedAt: rec.requestedAt || 0,
+ codeReady: !!rec.hash && (rec.exp || 0) > Date.now(),
+ });
+ }
+ } catch {
+ passwordRequests = [];
+ }
+ return json({ users, shared, passwordRequests });
 }
 
 // POST /api/admin -> admin actions (admin only)
@@ -114,6 +137,28 @@ export async function onRequestPost(context) {
  return json({ ok: true });
  }
 
+ // action === 'resetCode': make a one-time password reset code for a user who forgot it
+ if (action === 'resetCode') {
+ if (!target) return json({ error: 'Add the user email.' }, 400);
+ const user = await getUserByEmail(env, target);
+ if (!user) return json({ error: 'No account found with this email.' }, 404);
+ let old = null;
+ try {
+ const raw = await env.REMINDER_KV.get('pwr:' + target);
+ old = raw ? JSON.parse(raw) : null;
+ } catch {
+ old = null;
+ }
+ const code = randomHex(4).toUpperCase();
+ const expiresAt = Date.now() + 15 * 60 * 1000;
+ await env.REMINDER_KV.put(
+ 'pwr:' + target,
+ JSON.stringify({ requestedAt: (old && old.requestedAt) || Date.now(), exp: expiresAt, hash: await hashText(code) }),
+ { expirationTtl: 24 * 3600 }
+ );
+ return json({ ok: true, code, expiresAt });
+ }
+
  // action === 'removeKey': clear a user's own key
  if (action === 'removeKey') {
  const user = await getUserByEmail(env, target);
@@ -137,6 +182,8 @@ export async function onRequestPost(context) {
  await env.REMINDER_KV.delete('user:' + target);
  await env.REMINDER_KV.delete(await storageKey('user:' + target));
  await env.REMINDER_KV.delete(await dataKey('user:' + target));
+ await env.REMINDER_KV.delete('pwr:' + target);
+ await revokeUserSessions(env, target);
  await env.REMINDER_KV.put(
  'users:index',
  JSON.stringify(index.filter((e) => e !== target))

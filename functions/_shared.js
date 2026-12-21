@@ -1,10 +1,19 @@
 // Shared helpers for the AI Reminder Cloudflare Pages Functions.
 // Files and folders that start with "_" are not turned into routes.
 
+export const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(), geolocation=(), microphone=(self)',
+  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+};
+
 export function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
+      ...SECURITY_HEADERS,
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
     },
@@ -123,14 +132,120 @@ export function randomHex(byteLength) {
  return toHex(bytes);
 }
 
-export async function hashPassword(password, salt) {
+export const PASSWORD_ITERATIONS = 210000;
+
+/** Old accounts were saved with 60000 rounds. New saves use the stronger count. */
+export const OLD_PASSWORD_ITERATIONS = 60000;
+
+export async function hashPassword(password, salt, iterations = PASSWORD_ITERATIONS) {
  const key = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveBits']);
  const bits = await crypto.subtle.deriveBits(
- { name: 'PBKDF2', salt: encoder.encode(salt), iterations: 60000, hash: 'SHA-256' },
+ { name: 'PBKDF2', salt: encoder.encode(salt), iterations, hash: 'SHA-256' },
  key,
  256
  );
  return toHex(new Uint8Array(bits));
+}
+
+/** Compare two strings in constant time, so timing cannot reveal a secret. */
+export function safeEqual(a, b) {
+ const x = String(a);
+ const y = String(b);
+ let diff = x.length ^ y.length;
+ const len = Math.max(x.length, y.length);
+ for (let i = 0; i < len; i++) diff |= (x.charCodeAt(i) || 0) ^ (y.charCodeAt(i) || 0);
+ return diff === 0;
+}
+
+/** Check a password against a saved user. Tells us if the stored hash uses an old round count. */
+export async function verifyUserPassword(user, password) {
+ const iterations = Number(user.iter) || OLD_PASSWORD_ITERATIONS;
+ const hash = await hashPassword(password, user.salt, iterations);
+ return { ok: safeEqual(hash, user.passHash), needsRehash: iterations < PASSWORD_ITERATIONS };
+}
+
+/** The visitor's IP address, as Cloudflare sees it. */
+export function clientIp(request) {
+ return (request.headers.get('CF-Connecting-IP') || '').trim() || 'unknown';
+}
+
+/** Simple limit on repeated tries, saved in KV. Returns { ok, retryAfter } (seconds). */
+export async function rateLimit(env, name, max, windowSec) {
+ if (!env || !env.REMINDER_KV) return { ok: true, retryAfter: 0 };
+ const key = 'rl:' + name;
+ const now = Date.now();
+ const windowMs = windowSec * 1000;
+ let rec = null;
+ try {
+  const raw = await env.REMINDER_KV.get(key);
+  rec = raw ? JSON.parse(raw) : null;
+ } catch {
+  rec = null;
+ }
+ if (!rec || now - (rec.start || 0) > windowMs) {
+  rec = { start: now, count: 1 };
+ } else {
+  rec.count = (rec.count || 0) + 1;
+ }
+ if (rec.count > max) {
+  const retryAfter = Math.max(1, Math.ceil((windowMs - (now - rec.start)) / 1000));
+  return { ok: false, retryAfter };
+ }
+ try {
+  await env.REMINDER_KV.put(key, JSON.stringify(rec), { expirationTtl: Math.max(60, windowSec) });
+ } catch {
+  /* limiting is best-effort; do not block the request on a KV hiccup */
+ }
+ return { ok: true, retryAfter: 0 };
+}
+
+/* ---------------- Sessions ---------------- */
+
+const SESSION_INDEX_PREFIX = 'sessidx:';
+const MAX_SESSIONS = 30;
+
+async function readSessionIndex(env, email) {
+ try {
+  const raw = await env.REMINDER_KV.get(SESSION_INDEX_PREFIX + email);
+  const list = raw ? JSON.parse(raw) : [];
+  return Array.isArray(list) ? list.filter((h) => typeof h === 'string') : [];
+ } catch {
+  return [];
+ }
+}
+
+/** Create a session cookie response and list its hash under the user. */
+export async function startSession(env, email, resBody) {
+ const token = randomHex(24);
+ const hash = await hashText(token);
+ await env.REMINDER_KV.put('sess:' + hash, email, { expirationTtl: 60 * 86400 });
+ const list = await readSessionIndex(env, email);
+ if (!list.includes(hash)) list.push(hash);
+ await env.REMINDER_KV.put(SESSION_INDEX_PREFIX + email, JSON.stringify(list.slice(-MAX_SESSIONS)), {
+  expirationTtl: 60 * 86400,
+ });
+ return jsonWith(resBody, 200, newSessionCookie(token));
+}
+
+/** End this device's session. */
+export async function removeSession(env, request) {
+ const token = parseCookies(request)[SESSION_COOKIE];
+ if (!token || token.length < 20) return;
+ const hash = await hashText(token);
+ const email = await env.REMINDER_KV.get('sess:' + hash);
+ await env.REMINDER_KV.delete('sess:' + hash);
+ if (!email) return;
+ const list = await readSessionIndex(env, email);
+ const next = list.filter((h) => h !== hash);
+ if (next.length) await env.REMINDER_KV.put(SESSION_INDEX_PREFIX + email, JSON.stringify(next), { expirationTtl: 60 * 86400 });
+ else await env.REMINDER_KV.delete(SESSION_INDEX_PREFIX + email);
+}
+
+/** End every session for this user (used when a password changes or resets). */
+export async function revokeUserSessions(env, email) {
+ const list = await readSessionIndex(env, email);
+ await Promise.all(list.map((h) => env.REMINDER_KV.delete('sess:' + h)));
+ await env.REMINDER_KV.delete(SESSION_INDEX_PREFIX + email);
 }
 
 export function parseCookies(request) {
@@ -186,6 +301,7 @@ function cookieLine(token, on) {
 
 export function jsonWith(data, status, setCookie) {
  const headers = {
+ ...SECURITY_HEADERS,
  'Content-Type': 'application/json; charset=utf-8',
  'Cache-Control': 'no-store',
  };

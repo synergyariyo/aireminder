@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, Camera, ChevronLeft, Download, Image as ImageIcon, KeyRound, LogOut, Monitor, Moon, Palette, RotateCcw, Sun, Trash2, Upload, User, Volume2, WifiOff } from 'lucide-react';
+import { Bell, Camera, ChevronLeft, Download, Image as ImageIcon, KeyRound, Lock, LogOut, Monitor, Moon, Palette, RotateCcw, Sun, Trash2, Upload, User, Volume2, WifiOff } from 'lucide-react';
 import { useStore } from '../store';
-import { saveCloudSettings } from '../lib/cloud';
+import { changePassword, saveCloudSettings } from '../lib/cloud';
 import { THEME_PRESETS } from '../lib/themes';
 import { getVoices, sortedVoices, speak } from '../lib/speech';
 import { notifyPermission, requestNotifyPermission, showNotification, type NotifyPermission } from '../lib/notify';
@@ -104,6 +104,10 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  const appBgRef = useRef<HTMLInputElement | null>(null);
  const chatBgRef = useRef<HTMLInputElement | null>(null);
  const [savingBg, setSavingBg] = useState<'' | 'app' | 'chat'>('');
+ const [currentPw, setCurrentPw] = useState('');
+ const [newPw, setNewPw] = useState('');
+ const [confirmPw, setConfirmPw] = useState('');
+ const [savingPw, setSavingPw] = useState(false);
 
  useEffect(() => {
  const load = () => setVoices(getVoices());
@@ -142,6 +146,32 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  notify(e instanceof Error ? e.message : 'The picture could not be removed.');
  }
  setSavingAvatar(false);
+ };
+
+ const savePassword = async () => {
+ if (!currentPw) {
+ notify('Type your current password first.');
+ return;
+ }
+ if (newPw.length < 8) {
+ notify('The new password must be at least 8 characters.');
+ return;
+ }
+ if (newPw !== confirmPw) {
+ notify('The two new passwords do not match.');
+ return;
+ }
+ setSavingPw(true);
+ try {
+ await changePassword(currentPw, newPw);
+ setCurrentPw('');
+ setNewPw('');
+ setConfirmPw('');
+ notify('Password changed. Other devices are signed out.');
+ } catch (e) {
+ notify(e instanceof Error ? e.message : 'The password could not be changed.');
+ }
+ setSavingPw(false);
  };
 
  const chooseModel = (model: 'reminder-1.0' | 'reminder-pro') => {
@@ -335,6 +365,38 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  </div>
  </section>
  )}
+
+ <section className="card set-card">
+ <div className="set-head">
+ <span className="set-icon">
+ <Lock size={18} />
+ </span>
+ <div>
+ <h3>Password</h3>
+ <p className="muted">Change your password. Other devices are signed out after the change.</p>
+ </div>
+ </div>
+ <div className="set-grid">
+ <label className="field span-2">
+ <span>Current password</span>
+ <input type="password" value={currentPw} onChange={(e) => setCurrentPw(e.target.value)} autoComplete="current-password" />
+ </label>
+ <label className="field">
+ <span>New password</span>
+ <input type="password" value={newPw} onChange={(e) => setNewPw(e.target.value)} placeholder="At least 8 characters" autoComplete="new-password" />
+ </label>
+ <label className="field">
+ <span>Repeat new password</span>
+ <input type="password" value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} autoComplete="new-password" />
+ </label>
+ <div className="set-actions span-2">
+ <button className="btn btn-primary" onClick={() => void savePassword()} disabled={savingPw || !currentPw || !newPw}>
+ {savingPw ? 'Saving…' : 'Change password'}
+ </button>
+ <em className="fine">Forgot it? Sign out, then choose “Forgot password?” on the sign-in page.</em>
+ </div>
+ </div>
+ </section>
 
  <section className="card set-card">
  <div className="set-head">

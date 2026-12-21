@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { ArrowRight, Bell, Check, ChevronLeft, Moon, Sparkles, Sun, Target, Zap } from 'lucide-react';
 import { useStore } from '../../store';
-import { saveCloudSettings } from '../../lib/cloud';
+import { requestPasswordReset, resetPassword, saveCloudSettings } from '../../lib/cloud';
 
 import type { SiteRoute } from '../../types';
 
@@ -233,6 +233,11 @@ export function AuthPage({ mode, go }: { mode: 'login' | 'signup'; go: (r: SiteR
  const [name, setName] = useState('');
  const [busy, setBusy] = useState(false);
  const [err, setErr] = useState('');
+ const [forgot, setForgot] = useState(false);
+ const [resetStep, setResetStep] = useState<'ask' | 'code'>('ask');
+ const [code, setCode] = useState('');
+ const [newPw, setNewPw] = useState('');
+ const [info, setInfo] = useState('');
 
  const submit = async (e: FormEvent) => {
  e.preventDefault();
@@ -246,6 +251,91 @@ export function AuthPage({ mode, go }: { mode: 'login' | 'signup'; go: (r: SiteR
  }
  setBusy(false);
  };
+
+ const askReset = async (e: FormEvent) => {
+ e.preventDefault();
+ setErr('');
+ setInfo('');
+ setBusy(true);
+ try {
+ await requestPasswordReset(email.trim());
+ setResetStep('code');
+ setInfo('Ask the admin for your reset code, then type it below with your new password.');
+ } catch (e2) {
+ setErr(e2 instanceof Error ? e2.message : 'Could not send the request. Try again.');
+ }
+ setBusy(false);
+ };
+
+ const doReset = async (e: FormEvent) => {
+ e.preventDefault();
+ setErr('');
+ setInfo('');
+ if (newPw.length < 8) {
+ setErr('The new password must be at least 8 characters.');
+ return;
+ }
+ setBusy(true);
+ try {
+ await resetPassword(email.trim(), code.trim().toUpperCase(), newPw);
+ // The server signed this device in. Reload so the app loads the account.
+ window.location.reload();
+ return;
+ } catch (e2) {
+ setErr(e2 instanceof Error ? e2.message : 'The password could not be reset. Try again.');
+ }
+ setBusy(false);
+ };
+
+ if (mode === 'login' && forgot) {
+ return (
+ <div className="site site-auth">
+ <button type="button" className="btn-link site-back" onClick={() => { setForgot(false); setErr(''); setInfo(''); }}>
+ <ChevronLeft size={15} /> Back to sign in
+ </button>
+ {resetStep === 'ask' ? (
+ <form className="auth-card" onSubmit={(e) => void askReset(e)}>
+ <div className="welcome-mark">
+ <Sparkles size={24} />
+ </div>
+ <h2>Forgot password</h2>
+ <p className="muted">Type your account email. Then ask the admin for a one-time reset code.</p>
+ <label className="field">
+ <span>Email</span>
+ <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" />
+ </label>
+ {err && <p className="test-result bad">{err}</p>}
+ <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
+ {busy ? 'Please wait…' : 'Ask for a reset code'}
+ </button>
+ <p className="fine">For your safety, the admin can only make the code after this step.</p>
+ </form>
+ ) : (
+ <form className="auth-card" onSubmit={(e) => void doReset(e)}>
+ <div className="welcome-mark">
+ <Sparkles size={24} />
+ </div>
+ <h2>Set a new password</h2>
+ <p className="muted">Account: {email.trim().toLowerCase()}</p>
+ {info && <p className="fine">{info}</p>}
+ <label className="field">
+ <span>Reset code from the admin</span>
+ <input required value={code} onChange={(e) => setCode(e.target.value)} placeholder="Type the code" autoComplete="one-time-code" spellCheck={false} />
+ </label>
+ <label className="field">
+ <span>New password</span>
+ <input type="password" required minLength={8} value={newPw} onChange={(e) => setNewPw(e.target.value)} placeholder="At least 8 characters" autoComplete="new-password" />
+ </label>
+ {err && <p className="test-result bad">{err}</p>}
+ <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
+ {busy ? 'Please wait…' : 'Set new password'}
+ </button>
+ <p className="fine">The code works one time and expires after 15 minutes. Other devices are signed out.</p>
+ </form>
+ )}
+ </div>
+ );
+ }
 
  return (
  <div className="site site-auth">
@@ -286,6 +376,11 @@ export function AuthPage({ mode, go }: { mode: 'login' | 'signup'; go: (r: SiteR
  <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
  {busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create free account'}
  </button>
+ {mode === 'login' && (
+ <button type="button" className="btn-link forgot-link" onClick={() => { setForgot(true); setResetStep('ask'); setErr(''); setInfo(''); }}>
+ Forgot password?
+ </button>
+ )}
  <p className="fine">
  {mode === 'login' ? (
  <>

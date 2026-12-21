@@ -361,11 +361,15 @@ body.lw-pip .lw-thread {
   }
 }
 
-/* Minimized live mode: a small floating dot that keeps listening. */
+/* Minimized live mode: a small floating dot that keeps listening. Drag it to move. */
 .lw-mini {
  position: fixed;
- right: 18px;
- bottom: 108px;
+ right: 16px;
+ bottom: calc(150px + env(safe-area-inset-bottom));
+ touch-action: none;
+ user-select: none;
+ -webkit-user-select: none;
+ cursor: grab;
  z-index: 65;
  width: 54px;
  height: 54px;
@@ -379,10 +383,16 @@ body.lw-pip .lw-thread {
  padding: 0;
 }
 
+.lw-mini:active {
+ cursor: grabbing;
+}
+
 .lw-mini-img {
  width: 34px;
  height: 34px;
  border-radius: 50%;
+ pointer-events: none;
+ -webkit-user-drag: none;
 }
 
 .lw-mini-ring {
