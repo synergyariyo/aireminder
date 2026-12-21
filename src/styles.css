@@ -2498,18 +2498,21 @@ select {
 
 /* ---------------- Background themes (built-in scenes) ---------------- */
 :root {
-  --app-bg-image: linear-gradient(transparent, transparent);
-  --chat-bg-image: linear-gradient(transparent, transparent);
+ --app-bg-image: linear-gradient(transparent, transparent);
+ --app-bg-picture: none;
+ --chat-bg-image: linear-gradient(transparent, transparent);
 }
 
 body {
-  background-image:
-    var(--app-bg-image),
-    radial-gradient(1100px 520px at 100% -10%, var(--body-glow-1) 0%, transparent 60%),
-    radial-gradient(900px 420px at -10% 110%, var(--body-glow-2) 0%, transparent 55%);
-  background-color: var(--bg);
-  background-repeat: no-repeat;
-  background-attachment: fixed;
+ background-image:
+ var(--app-bg-image),
+ var(--app-bg-picture),
+ radial-gradient(1100px 520px at 100% -10%, var(--body-glow-1) 0%, transparent 60%),
+ radial-gradient(900px 420px at -10% 110%, var(--body-glow-2) 0%, transparent 55%);
+ background-size: auto, cover, auto, auto;
+ background-color: var(--bg);
+ background-repeat: no-repeat;
+ background-attachment: fixed;
 }
 
 .chat-scroll {

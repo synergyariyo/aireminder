@@ -428,16 +428,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const root = document.documentElement;
     root.setAttribute('data-preset', state.settings.themePreset || 'none');
-    if (state.settings.appBg) {
-      root.style.setProperty('--app-bg-image', `url("${state.settings.appBg}") center / cover no-repeat fixed`);
-    } else {
-      root.style.removeProperty('--app-bg-image');
-    }
-    if (state.settings.chatBg) {
-      root.style.setProperty('--chat-bg-image', `url("${state.settings.chatBg}") center / cover no-repeat`);
-    } else {
-      root.style.removeProperty('--chat-bg-image');
-    }
+     if (state.settings.appBg) {
+ // Only a plain url() here: the variable feeds background-image, which rejects position/size keywords.
+ root.style.setProperty('--app-bg-picture', `url("${state.settings.appBg}")`);
+ } else {
+ root.style.removeProperty('--app-bg-picture');
+ }
+ if (state.settings.chatBg) {
+ root.style.setProperty('--chat-bg-image', `url("${state.settings.chatBg}")`);
+ } else {
+ root.style.removeProperty('--chat-bg-image');
+ }
   }, [state.settings.themePreset, state.settings.appBg, state.settings.chatBg]);
 
  const notify = useCallback((msg: string) => {
