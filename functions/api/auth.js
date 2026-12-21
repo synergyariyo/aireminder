@@ -94,6 +94,16 @@ async function sendResetEmail(env, email, code) {
 // POST /api/auth
 // Body: { mode: "signup" | "login" | "change" | "reset-request" | "reset", ... }
 export async function onRequestPost(context) {
+ try {
+ return await authPost(context);
+ } catch (err) {
+ // Never show a raw 500 to the user. Log-free friendly message instead.
+ console.error('auth error:', err && err.message);
+ return json({ error: 'Something went wrong on our side. Please try again in a minute.' }, 500);
+ }
+}
+
+async function authPost(context) {
  const { request, env } = context;
  if (!env.REMINDER_KV) return json({ error: NO_KV }, 503);
 
