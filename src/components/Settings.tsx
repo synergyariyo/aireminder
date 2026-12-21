@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, Camera, ChevronLeft, Download, KeyRound, LogOut, Monitor, Moon, RotateCcw, Sun, Trash2, Upload, User, Volume2 } from 'lucide-react';
+import { Bell, Camera, ChevronLeft, Download, KeyRound, LogOut, Monitor, Moon, RotateCcw, Sun, Trash2, Upload, User, Volume2, WifiOff } from 'lucide-react';
 import { useStore } from '../store';
 import { saveCloudSettings } from '../lib/cloud';
 import { getVoices, sortedVoices, speak } from '../lib/speech';
@@ -325,6 +325,39 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  </div>
  )}
  </div>
+ </section>
+
+   <section className="card set-card">
+ <div className="set-head">
+ <span className="set-icon">
+ <WifiOff size={18} />
+ </span>
+ <div>
+ <h3>Offline mode</h3>
+ <p className="muted">Use Reminder without internet. Reminders, reports and simple chat still work on this device.</p>
+ </div>
+ </div>
+ <div className="set-row">
+ <label className="field grow">
+ <span>Work offline (no internet needed)</span>
+ </label>
+ <button
+ className={`switch ${s.offlineMode ? 'on' : ''}`}
+ role="switch"
+ aria-checked={s.offlineMode}
+ aria-label="Offline mode"
+ onClick={() => {
+ const next = !s.offlineMode;
+ updateSettings({ offlineMode: next });
+ notify(next ? 'Offline mode is on. Reminder works without internet now.' : 'Offline mode is off. Reminder uses the full AI again.');
+ }}
+ >
+ <span />
+ </button>
+ </div>
+ <p className="fine">
+ Your goals and settings still save to Cloudflare. If the internet drops while Offline mode is off, Reminder switches to offline help by itself and syncs when the internet returns.
+ </p>
  </section>
 
  <section className="card set-card">

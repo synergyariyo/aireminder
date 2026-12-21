@@ -16,9 +16,14 @@ export interface ChatTurn {
   content: string;
 }
 
-/** Online whenever the user is signed in (Cloudflare holds the API key, shared or own). */
+/** True when the device has a network connection. */
+export function netUp(): boolean {
+ return typeof navigator === 'undefined' || navigator.onLine !== false;
+}
+
+/** Online when the user is signed in, Offline mode is off, and the device has internet. */
 export function isOnline(s: Settings): boolean {
- return !!s.cloud;
+ return !!s.cloud && !s.offlineMode && netUp();
 }
 
 function activeGoals(ctx: ToolCtx): Goal[] {
@@ -41,27 +46,34 @@ export function guessCategory(title: string): Category {
 
 /* ---------------- Online agent (OpenAI-compatible API) ---------------- */
 
-function goalsSummary(ctx: ToolCtx): string {
-  const active = activeGoals(ctx);
-  if (!active.length) return 'The user has no goals yet.';
-  return (
-    'Current goals:\n' +
-    active
-      .map((g) => {
-        const p = goalProgress(g, ctx.checkins, ctx.now);
-        return `- ${g.title} (${g.cadence}, ${g.category}) — ${p.percent}% complete${p.doneToday ? '; done for now' : ''}`;
-      })
-      .join('\n')
-  );
+function goalsSummary(ctx: ToolCtx, light = false): string {
+ const active = activeGoals(ctx);
+ if (!active.length) return 'The user has no goals yet.';
+ if (light) {
+ // Short list for live mode check-ins, so each check-in uses few tokens.
+ return (
+ 'Goals (title — open or done for now):\n' +
+ active.slice(0, 12).map((g) => `- ${g.title} — ${isDoneNow(g, ctx) ? 'done' : 'open'}`).join('\n')
+ );
+ }
+ return (
+ 'Current goals:\n' +
+ active
+ .map((g) => {
+ const p = goalProgress(g, ctx.checkins, ctx.now);
+ return `- ${g.title} (${g.cadence}, ${g.category}) — ${p.percent}% complete${p.doneToday ? '; done for now' : ''}`;
+ })
+ .join('\n')
+ );
 }
 
 function docsSummary(ctx: ToolCtx): string {
   if (!ctx.docs.length) return '';
   const parts: string[] = [];
-  let budget = 6000;
-  for (const d of ctx.docs.slice(0, 8)) {
+  let budget = 4000;
+  for (const d of ctx.docs.slice(0, 6)) {
     if (d.text) {
-      const chunk = d.text.slice(0, Math.min(1500, budget));
+      const chunk = d.text.slice(0, Math.min(1200, budget));
       budget -= chunk.length;
       parts.push(`### Document: ${d.name}\n${chunk}`);
     } else {
@@ -72,7 +84,20 @@ function docsSummary(ctx: ToolCtx): string {
   return 'Documents the user uploaded (use them when relevant):\n' + parts.join('\n');
 }
 
-function buildSystemPrompt(settings: Settings, ctx: ToolCtx): string {
+function buildSystemPrompt(settings: Settings, ctx: ToolCtx, light = false): string {
+  if (light) {
+    // Small prompt for live mode check-ins: no documents, short goal list, fewer tokens.
+    const name = settings.name.trim();
+    return [
+      `You are Reminder, the personal AI agent in AI Reminder. Today is ${ctx.now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}.`,
+      name ? `The user's name is ${name}.` : '',
+      'Reply in at most two short sentences. No lists, no markdown.',
+      '',
+      goalsSummary(ctx, true),
+    ]
+      .filter((l) => l !== '')
+      .join('\n');
+  }
   const lines = [
     'You are Reminder, the personal AI agent inside the AI Reminder app.',
     `Today is ${ctx.now.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })} and the time is ${hhmm(ctx.now)}.`,
@@ -237,46 +262,57 @@ export async function chatWithAgent(
   if (!isOnline(settings)) return { content: offlineReply(userText, settings, ctx), offline: true };
   if (!settings.model.trim()) throw new Error('No model name is set. Add one in Settings → AI connection.');
 
+  // Keep only the last few turns and trim long messages, so each chat uses fewer tokens.
   const messages: any[] = [
     { role: 'system', content: buildSystemPrompt(settings, ctx) },
-    ...history.slice(-16).map((m) => ({ role: m.role, content: m.content })),
+    ...history.slice(-10).map((m) => ({ role: m.role, content: m.content.slice(0, 2000) })),
     { role: 'user', content: userText },
   ];
 
-  for (let round = 0; round < 5; round++) {
-    const data = await callChat(settings, {
-      model: settings.model.trim(),
-      messages,
-      tools: TOOLS,
-      tool_choice: 'auto',
-      temperature: 0.6,
-    });
-    const msg = data?.choices?.[0]?.message;
-    if (!msg) throw new Error('The AI service returned an empty reply.');
+  try {
+    for (let round = 0; round < 5; round++) {
+      const data = await callChat(settings, {
+        model: settings.model.trim(),
+        messages,
+        tools: TOOLS,
+        tool_choice: 'auto',
+        temperature: 0.6,
+        max_tokens: 900,
+      });
+      const msg = data?.choices?.[0]?.message;
+      if (!msg) throw new Error('The AI service returned an empty reply.');
 
-    if (Array.isArray(msg.tool_calls) && msg.tool_calls.length) {
-      messages.push(msg);
-      for (const call of msg.tool_calls) {
-        let args: Record<string, any> = {};
-        try {
-          args = JSON.parse(call.function?.arguments || '{}');
-        } catch {
-          args = {};
+      if (Array.isArray(msg.tool_calls) && msg.tool_calls.length) {
+        messages.push(msg);
+        for (const call of msg.tool_calls) {
+          let args: Record<string, any> = {};
+          try {
+            args = JSON.parse(call.function?.arguments || '{}');
+          } catch {
+            args = {};
+          }
+          let result: string;
+          try {
+            result = ctx.runTool(call.function?.name, args);
+          } catch (e) {
+            result = `Tool error: ${e instanceof Error ? e.message : String(e)}`;
+          }
+          messages.push({ role: 'tool', tool_call_id: call.id, content: result });
         }
-        let result: string;
-        try {
-          result = ctx.runTool(call.function?.name, args);
-        } catch (e) {
-          result = `Tool error: ${e instanceof Error ? e.message : String(e)}`;
-        }
-        messages.push({ role: 'tool', tool_call_id: call.id, content: result });
+        continue;
       }
-      continue;
+      const content = String(msg.content || '').trim();
+      return { content: content || 'Okay.', offline: false };
     }
-    const content = String(msg.content || '').trim();
-    return { content: content || 'Okay.', offline: false };
+    return { content: 'I did the actions, but I could not write a summary. Please check your goals page.', offline: false };
+  } catch (e) {
+    // No internet, or the AI service is not reachable: answer with the offline helper.
+    const msg = e instanceof Error ? e.message : '';
+    if (e instanceof CloudError || /network error|failed to fetch|not reachable|load failed/i.test(msg)) {
+      return { content: offlineReply(userText, settings, ctx), offline: true };
+    }
+    throw e;
   }
-  return { content: 'I did the actions, but I could not write a summary. Please check your goals page.', offline: false };
 }
 
 export async function generateBriefing(settings: Settings, ctx: ToolCtx): Promise<string> {
@@ -293,6 +329,7 @@ export async function generateBriefing(settings: Settings, ctx: ToolCtx): Promis
         },
       ],
       temperature: 0.7,
+      max_tokens: 260,
     });
     const content = String(data?.choices?.[0]?.message?.content || '').trim();
     if (content) return content;
@@ -391,16 +428,17 @@ export async function generateNudge(settings: Settings, ctx: ToolCtx): Promise<s
     try {
       const data = await callChat(settings, {
         model: settings.model.trim(),
-        messages: [
-          { role: 'system', content: buildSystemPrompt(settings, ctx) },
-          {
-            role: 'user',
-            content:
-              'Send one short accountability check-in now. Ask about one goal that is not done yet, or praise progress if all goals are done. One or two short sentences. No lists, no markdown.',
-          },
-        ],
-        temperature: 0.8,
-      });
+                  messages: [
+            { role: 'system', content: buildSystemPrompt(settings, ctx, true) },
+            {
+              role: 'user',
+              content:
+                'Send one short accountability check-in now. Ask about one goal that is not done yet, or praise progress if all goals are done. One or two short sentences. No lists, no markdown.',
+            },
+          ],
+          temperature: 0.8,
+          max_tokens: 90,
+        });
       const content = String(data?.choices?.[0]?.message?.content || '').trim();
       if (content) return content;
     } catch {
@@ -428,13 +466,13 @@ export function offlineNudge(settings: Settings, ctx: ToolCtx): string {
 /* ---------------- Offline helper (no API key needed) ---------------- */
 
 const HELP = [
-  'I can help with simple requests while I am offline:',
+  'I can help with these while offline:',
   '- "What are my goals?"',
   '- "Add goal: read 10 pages every day"',
   '- "Done with read 10 pages"',
   '- "How am I doing?"',
   '- "Start my day"',
-  'Add your AI API key in Settings to unlock full conversation.',
+  'Turn off Offline mode in Settings to talk to the full AI again.',
 ].join('\n');
 
 export function offlineBriefing(settings: Settings, ctx: ToolCtx): string {
@@ -509,7 +547,7 @@ export function offlineReply(input: string, settings: Settings, ctx: ToolCtx): s
     lower.length <= 40 &&
     !/goal|add|remind|plan|start|brief/.test(lower)
   ) {
-    return `${greeting(ctx.now)}${name ? ', ' + name : ''}! I am Reminder. I am in offline helper mode now. Add an AI API key in Settings for full conversation. I can still add goals, mark them done, and show your progress. What would you like to do today?`;
+    return `${greeting(ctx.now)}${name ? ', ' + name : ''}! I am Reminder. I am in offline mode now. I can still add goals, mark them done, and show your progress and reports. What would you like to do today?`;
   }
 
   if (/\b(start my day|start the day|morning briefing|briefing|plan my day|daily plan|morning plan)\b/.test(lower)) {
@@ -586,5 +624,5 @@ export function offlineReply(input: string, settings: Settings, ctx: ToolCtx): s
     return `You're welcome${name ? ', ' + name : ''}! Keep going. Small steps every day add up.`;
   }
 
-  return `I did not catch that. I am in offline helper mode right now.\n\n${HELP}`;
+  return `I did not catch that. I am in offline mode right now.\n\n${HELP}`;
 }

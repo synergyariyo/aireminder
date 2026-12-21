@@ -40,6 +40,7 @@ const DEFAULT_SETTINGS: Settings = {
    plan: 'free',
   theme: 'system',
   avatar: '',
+  offlineMode: false,
 };
 
 function emptyState(settings: Settings = DEFAULT_SETTINGS): AppState {
@@ -165,9 +166,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  const toastTimer = useRef<number | undefined>(undefined);
  const pushTimer = useRef<number | undefined>(undefined);
  const skipPushRef = useRef(false);
- // Snapshot of the settings last loaded from or saved to Cloudflare. Used to save only what changed.
- const savedSettingsRef = useRef<Partial<Settings> | null>(null);
- const settingsTimer = useRef<number | undefined>(undefined);
+   // Snapshot of the settings last loaded from or saved to Cloudflare. Used to save only what changed.
+  const savedSettingsRef = useRef<Partial<Settings> | null>(null);
+  const settingsTimer = useRef<number | undefined>(undefined);
+  // Changes made while the internet is down wait here and are sent when it returns.
+  const pendingSettingsRef = useRef<Partial<Settings> | null>(null);
+  const dataDirtyRef = useRef(false);
 
  const apply = useCallback((fn: (s: AppState) => AppState) => {
  const next = fn(stateRef.current);
@@ -244,9 +248,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
  const signOut = useCallback(async () => {
  await apiLogout();
- setUser(null);
- skipPushRef.current = true;
- savedSettingsRef.current = null;
+     setUser(null);
+    skipPushRef.current = true;
+    savedSettingsRef.current = null;
+    pendingSettingsRef.current = null;
+    dataDirtyRef.current = false;
  stateRef.current = emptyState();
  setState(emptyState());
  }, []);
@@ -269,6 +275,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  'voiceURI',
    'theme',
   'avatar',
+  'offlineMode',
   'plan',
   'onboarded',
   ];
@@ -278,25 +285,56 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  }
  if (!Object.keys(patch).length) return;
  window.clearTimeout(settingsTimer.current);
- settingsTimer.current = window.setTimeout(() => {
- void saveCloudSettings(patch).catch(() => undefined);
- }, 600);
+   settingsTimer.current = window.setTimeout(() => {
+    pendingSettingsRef.current = { ...(pendingSettingsRef.current || {}), ...patch };
+    const send = pendingSettingsRef.current;
+    void saveCloudSettings(send)
+      .then(() => {
+        if (pendingSettingsRef.current === send) pendingSettingsRef.current = null;
+      })
+      .catch(() => undefined);
+  }, 600);
  return () => window.clearTimeout(settingsTimer.current);
  }, [state.settings]);
 
  /* ---------------- Cloudflare sync for goals, check-ins, documents and chat ---------------- */
 
- const pushCloudData = useCallback(async () => {
- if (!stateRef.current.settings.cloud) return;
- const cur = stateRef.current;
- await saveCloudData({
- goals: cur.goals,
- checkins: cur.checkins,
- docs: cur.docs,
- messages: cur.messages,
- lastBriefing: cur.lastBriefing,
- });
- }, []);
+   const pushCloudData = useCallback(async () => {
+    if (!stateRef.current.settings.cloud) return;
+    const cur = stateRef.current;
+    try {
+      await saveCloudData({
+        goals: cur.goals,
+        checkins: cur.checkins,
+        docs: cur.docs,
+        messages: cur.messages,
+        lastBriefing: cur.lastBriefing,
+      });
+      dataDirtyRef.current = false;
+    } catch (e) {
+      // No internet right now. Save again when the connection returns.
+      dataDirtyRef.current = true;
+      throw e;
+    }
+  }, []);
+
+  // When the internet returns, send the goals and settings that changed while offline.
+  useEffect(() => {
+    const flush = () => {
+      if (!stateRef.current.settings.cloud) return;
+      if (dataDirtyRef.current) void pushCloudData().catch(() => undefined);
+      const pending = pendingSettingsRef.current;
+      if (pending && Object.keys(pending).length) {
+        void saveCloudSettings(pending)
+          .then(() => {
+            if (pendingSettingsRef.current === pending) pendingSettingsRef.current = null;
+          })
+          .catch(() => undefined);
+      }
+    };
+    window.addEventListener('online', flush);
+    return () => window.removeEventListener('online', flush);
+  }, [pushCloudData]);
 
  // Push every change to Cloudflare a moment after it happens (so typing stays smooth).
  useEffect(() => {
@@ -585,7 +623,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setIsBusy(true);
 
       const settings = stateRef.current.settings;
-      const history: ChatTurn[] = stateRef.current.messages.slice(-16).map((m) => ({ role: m.role, content: m.content }));
+      const history: ChatTurn[] = stateRef.current.messages.slice(-10).map((m) => ({ role: m.role, content: m.content }));
       const userMsg: ChatMessage = { id: uid(), role: 'user', content: text, ts: Date.now() };
       apply((s) => ({ ...s, messages: [...s.messages, userMsg].slice(-MAX_MESSAGES) }));
 
@@ -600,7 +638,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const msg: ChatMessage = {
           id: uid(),
           role: 'assistant',
-          content: `I could not reach the AI service. ${detail}\n\nCheck Settings → AI connection. To use the offline helper instead, clear the API key.`,
+          content: `I could not reach the AI service. ${detail}\n\nCheck your internet connection and try again. Offline mode in Settings lets you keep using simple chat, goals and reports without internet.`,
           ts: Date.now(),
         };
         apply((s) => ({ ...s, messages: [...s.messages, msg].slice(-MAX_MESSAGES) }));

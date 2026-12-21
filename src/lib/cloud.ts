@@ -129,6 +129,7 @@ function cloudSettings(pub: any): Settings {
  plan: pub?.plan === 'pro' ? 'pro' : 'free',
      theme: pub?.theme === 'dark' || pub?.theme === 'light' ? pub.theme : 'system',
     avatar: typeof pub?.avatar === 'string' ? pub.avatar : '',
+    offlineMode: pub?.offlineMode === true,
   };
 }
 
@@ -150,6 +151,7 @@ export async function saveCloudSettings(draft: Partial<Settings>): Promise<Setti
  'voiceURI',
      'theme',
     'avatar',
+    'offlineMode',
     'plan',
  'onboarded',
  ];

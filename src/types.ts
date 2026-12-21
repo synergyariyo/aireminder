@@ -75,6 +75,8 @@ export interface Settings {
   theme: 'light' | 'dark' | 'system';
   /** Profile picture as a small image data URL. Empty means show the first letter of the name. */
   avatar: string;
+  /** True when the user chose to work offline. Reminder then uses the local helper without internet. */
+  offlineMode: boolean;
 }
 
 export interface AppState {

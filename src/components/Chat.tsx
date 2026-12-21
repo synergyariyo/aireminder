@@ -25,7 +25,19 @@ export function Chat() {
  const recorderRef = useRef<MediaRecorder | null>(null);
  const chunksRef = useRef<Blob[]>([]);
 
-  const online = isOnline(state.settings);
+  const [netUp, setNetUp] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine !== false));
+  useEffect(() => {
+    const on = () => setNetUp(true);
+    const off = () => setNetUp(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
+  }, []);
+  const online = isOnline(state.settings) && netUp;
+  const offlineLabel = state.settings.offlineMode ? 'Offline mode' : netUp ? 'Offline help' : 'Offline · no internet';
   const name = state.settings.name.trim();
 
   useEffect(() => {
@@ -168,7 +180,7 @@ export function Chat() {
         <div className="head-actions">
           <span className={`status-pill ${online ? 'is-online' : ''}`}>
             <span className="dot" />
-            {online ? `Online · ${state.settings.model}` : 'Offline helper'}
+            {online ? `Online · ${state.settings.model}` : offlineLabel}
           </span>
           <button className="btn btn-soft" onClick={() => setLive(true)}>
             <Mic size={16} /> Live mode

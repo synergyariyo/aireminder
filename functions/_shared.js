@@ -77,6 +77,7 @@ export function cleanSettings(input) {
     voiceURI: str(s.voiceURI, 200),
     theme: s.theme === 'dark' || s.theme === 'light' ? s.theme : 'system',
     avatar: cleanAvatar(s.avatar),
+    offlineMode: s.offlineMode === true,
     updatedAt: Date.now(),
   };
 }
