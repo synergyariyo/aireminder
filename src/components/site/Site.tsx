@@ -260,7 +260,7 @@ export function AuthPage({ mode, go }: { mode: 'login' | 'signup'; go: (r: SiteR
  try {
  await requestPasswordReset(email.trim());
  setResetStep('code');
- setInfo('Ask the admin for your reset code, then type it below with your new password.');
+ setInfo('Check your email for a 6-character reset code. If no email comes, ask the admin for a code.');
  } catch (e2) {
  setErr(e2 instanceof Error ? e2.message : 'Could not send the request. Try again.');
  }
@@ -299,7 +299,7 @@ export function AuthPage({ mode, go }: { mode: 'login' | 'signup'; go: (r: SiteR
  <Sparkles size={24} />
  </div>
  <h2>Forgot password</h2>
- <p className="muted">Type your account email. Then ask the admin for a one-time reset code.</p>
+ <p className="muted">Type your account email. We send a one-time reset code to it. If no email comes, the admin can make one for you.</p>
  <label className="field">
  <span>Email</span>
  <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" />
@@ -308,7 +308,7 @@ export function AuthPage({ mode, go }: { mode: 'login' | 'signup'; go: (r: SiteR
  <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
  {busy ? 'Please wait…' : 'Ask for a reset code'}
  </button>
- <p className="fine">For your safety, the admin can only make the code after this step.</p>
+ <p className="fine">The code works one time and expires after 15 minutes.</p>
  </form>
  ) : (
  <form className="auth-card" onSubmit={(e) => void doReset(e)}>
@@ -319,7 +319,7 @@ export function AuthPage({ mode, go }: { mode: 'login' | 'signup'; go: (r: SiteR
  <p className="muted">Account: {email.trim().toLowerCase()}</p>
  {info && <p className="fine">{info}</p>}
  <label className="field">
- <span>Reset code from the admin</span>
+ <span>Reset code</span>
  <input required value={code} onChange={(e) => setCode(e.target.value)} placeholder="Type the code" autoComplete="one-time-code" spellCheck={false} />
  </label>
  <label className="field">

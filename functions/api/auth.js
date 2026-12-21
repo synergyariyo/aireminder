@@ -71,6 +71,26 @@ function tooMany(retryAfter) {
  return { error: `Too many tries. Wait ${mins} minute${mins === 1 ? '' : 's'} and try again.`, status: 429 };
 }
 
+/** Send a one-time reset code by email through Cloudflare Email Routing. */
+async function sendResetEmail(env, email, code) {
+ const from = String(env.EMAIL_FROM || '').trim();
+ if (!env.EMAIL || !from) return false;
+ try {
+  await env.EMAIL.send({
+   from,
+   to: email,
+   subject: 'Your AI Reminder password reset code',
+   text: `Your AI Reminder reset code is ${code}.\n\nIt works one time and expires in 15 minutes.\n\nIf you did not ask for this, ignore this email. Your password stays the same.`,
+   html: `<p>Your AI Reminder reset code is:</p><p style="font-size:28px;font-weight:700;letter-spacing:4px">${code}</p><p>It works one time and expires in 15 minutes.</p><p>If you did not ask for this, ignore this email. Your password stays the same.</p>`,
+  });
+  return true;
+ } catch {
+  // Mail can fail (for example a recipient not yet verified on the free plan).
+  // The request still goes to the admin, so the user is never blocked.
+  return false;
+ }
+}
+
 // POST /api/auth
 // Body: { mode: "signup" | "login" | "change" | "reset-request" | "reset", ... }
 export async function onRequestPost(context) {
@@ -163,13 +183,30 @@ export async function onRequestPost(context) {
    } catch {
     old = null;
    }
-   // Keep a code the admin already made until it expires.
-   if (!old || !old.hash || !old.exp || old.exp < Date.now()) {
+   // Send a fresh code by email. Limit this so one person cannot flood another inbox.
+   let sent = false;
+   const hasLiveCode = old && old.hash && old.exp && old.exp > Date.now();
+   const mailLimit = await rateLimit(env, 'pwrmail:' + email, 3, 3600);
+   if (!hasLiveCode && mailLimit.ok) {
+    const code = randomHex(3).toUpperCase();
+    const expiresAt = Date.now() + RESET_MINUTES * 60 * 1000;
+    sent = await sendResetEmail(env, email, code);
+    if (sent) {
+     await env.REMINDER_KV.put(
+      'pwr:' + email,
+      JSON.stringify({ requestedAt: Date.now(), exp: expiresAt, hash: await hashText(code) }),
+      { expirationTtl: 24 * 3600 }
+     );
+     await removePwrIndex(env, email);
+    }
+   }
+   // If email sending is off or fails, keep the admin reset flow as the fallback.
+   if (!sent && (!old || !old.hash || !old.exp || old.exp < Date.now())) {
     await env.REMINDER_KV.put('pwr:' + email, JSON.stringify({ requestedAt: Date.now(), exp: 0, hash: '' }), {
      expirationTtl: 24 * 3600,
     });
+    await addPwrIndex(env, email);
    }
-   await addPwrIndex(env, email);
   }
   return json({ ok: true });
  }

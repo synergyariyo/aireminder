@@ -63,6 +63,18 @@ npx wrangler pages dev dist --kv REMINDER_KV --port 8788
 
 Open http://127.0.0.1:8788. For `npm run dev` (Vite on 5173), the `/api` path is proxied to port 8788, so run this command in a second terminal.
 
+## Password reset by email (Cloudflare Email Routing)
+
+The Worker can send a password reset code with the Cloudflare `send_email` binding. A `workers.dev` address cannot send email, so this needs a custom domain in the Cloudflare account.
+
+1. Add your domain to Cloudflare.
+2. Open **Compute → Email Service → Email Routing → Onboard Domain** and choose your domain. Add and verify a destination address (for testing).
+3. In the Worker, add a variable `EMAIL_FROM` with a sender on your domain, for example `noreply@yourdomain.com`.
+4. Keep the `[[send_email]]` binding named `EMAIL` in `wrangler.toml` (or add it in the Worker under **Settings → Bindings**).
+5. Deploy. On the Workers Free plan, Cloudflare sends only to verified destination addresses in your account. To send reset codes to every user, use the Workers Paid plan with a sending domain onboarded under **Email Service → Email Sending**.
+
+When email sending is off or fails, the forgot-password request still goes to the admin in **Admin → Password reset requests**, and the admin can make a code.
+
 ## Known limits of this version
 
 - Goals, chats and documents stay per browser. Only the AI connection is saved in Cloudflare. Sync of goals between phone and laptop needs more server storage.
