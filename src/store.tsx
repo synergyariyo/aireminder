@@ -14,7 +14,7 @@ import { dayKey, hhmm } from './lib/date';
 import { goalDoneNow, goalProgress } from './lib/calc';
 import { chatWithAgent, generateBriefing, generateNudge, guessCategory, type ChatTurn, type ToolCtx } from './lib/ai';
 import { getMe, loadCloudData, loadCloudSettings, login as apiLogin, logout as apiLogout, signup as apiSignup, saveCloudData, saveCloudSettings, type AccountUser } from './lib/cloud';
-import { speak, stopSpeaking } from './lib/speech';
+import { speak, speakMore, stopSpeaking } from './lib/speech';
 import { uid } from './lib/util';
 import { showNotification } from './lib/notify';
 
@@ -700,27 +700,56 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       busyRef.current = true;
       setIsBusy(true);
 
-      const settings = stateRef.current.settings;
-      const history: ChatTurn[] = stateRef.current.messages.slice(-10).map((m) => ({ role: m.role, content: m.content }));
-      const userMsg: ChatMessage = { id: uid(), role: 'user', content: text, ts: Date.now() };
-      apply((s) => ({ ...s, messages: [...s.messages, userMsg].slice(-MAX_MESSAGES) }));
+       const settings = stateRef.current.settings;
+ const history: ChatTurn[] = stateRef.current.messages.slice(-10).map((m) => ({ role: m.role, content: m.content }));
+ const userMsg: ChatMessage = { id: uid(), role: 'user', content: text, ts: Date.now() };
+ // Add the reply bubble straight away and fill it as words arrive, so the answer looks instant.
+ const replyId = uid();
+ const reply: ChatMessage = { id: replyId, role: 'assistant', content: '', ts: Date.now() };
+ apply((s) => ({ ...s, messages: [...s.messages, userMsg, reply].slice(-MAX_MESSAGES) }));
 
-      try {
-        const res = await chatWithAgent(settings, history, text, buildCtx());
-        const msg: ChatMessage = { id: uid(), role: 'assistant', content: res.content, ts: Date.now() };
-         apply((s) => ({ ...s, messages: [...s.messages, msg].slice(-MAX_MESSAGES) }));
- // Only speak while live mode is on, so the app stays quiet outside live mode.
- if (settings.speakReplies && stateRef.current.live) speak(res.content, { voiceURI: settings.voiceURI });
+ // Speak while the reply streams: each finished sentence starts as soon as it is complete.
+ const speakNow = settings.speakReplies && stateRef.current.live;
+ let full = '';
+ let spokenUpTo = 0;
+ const flushSpeech = (upto: number) => {
+ const chunk = full.slice(spokenUpTo, upto).trim();
+ if (chunk) speakMore(chunk, { voiceURI: settings.voiceURI });
+ spokenUpTo = upto;
+ };
+
+ try {
+ const res = await chatWithAgent(settings, history, text, buildCtx(), (tok) => {
+ full += tok;
+ apply((s) => ({
+ ...s,
+ messages: s.messages.map((m) => (m.id === replyId ? { ...m, content: m.content + tok } : m)),
+ }));
+ if (speakNow) {
+ const cut = Math.max(
+ full.lastIndexOf('. '),
+ full.lastIndexOf('.\n'),
+ full.lastIndexOf('! '),
+ full.lastIndexOf('? '),
+ full.lastIndexOf('\n')
+ );
+ if (cut >= spokenUpTo) flushSpeech(cut + 1);
+ }
+ });
+ apply((s) => ({
+ ...s,
+ messages: s.messages.map((m) => (m.id === replyId ? { ...m, content: res.content } : m)),
+ }));
+ // Speak the last part that had no full stop at the end.
+ if (speakNow && full.length > spokenUpTo) flushSpeech(full.length);
  } catch (e) {
-        const detail = e instanceof Error ? e.message : 'Unknown error';
-        const msg: ChatMessage = {
-          id: uid(),
-          role: 'assistant',
-          content: `I could not reach the AI service. ${detail}\n\nCheck your internet connection and try again. Offline mode in Settings lets you keep using simple chat, goals and reports without internet.`,
-          ts: Date.now(),
-        };
-        apply((s) => ({ ...s, messages: [...s.messages, msg].slice(-MAX_MESSAGES) }));
-      } finally {
+ const detail = e instanceof Error ? e.message : 'Unknown error';
+ const content = `I could not reach the AI service. ${detail}\n\nCheck your internet connection and try again. Offline mode in Settings lets you keep using simple chat, goals and reports without internet.`;
+ apply((s) => ({
+ ...s,
+ messages: s.messages.map((m) => (m.id === replyId ? { ...m, content } : m)),
+ }));
+ } finally {
         busyRef.current = false;
         setIsBusy(false);
       }

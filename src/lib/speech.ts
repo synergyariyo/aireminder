@@ -3,6 +3,8 @@
 let speaking = false;
 let speakSeq = 0;
 let watchdog: number | undefined;
+let queue: string[] = [];
+let running = false;
 const speakingListeners = new Set<(s: boolean) => void>();
 
 function setSpeaking(v: boolean) {
@@ -84,53 +86,87 @@ export function pickVoice(voices: SpeechSynthesisVoice[], voiceURI?: string): Sp
  return best;
 }
 
+/** Start speaking from scratch. Any queued or ongoing speech is stopped first. */
 export function speak(text: string, opts: SpeakOptions = {}): void {
- const synth = window.speechSynthesis;
- if (!synth) {
- opts.onEnd?.();
- return;
- }
- synth.cancel();
+ stopSpeaking();
  const clean = cleanForSpeech(text);
  if (!clean) {
  opts.onEnd?.();
  return;
  }
- const u = new SpeechSynthesisUtterance(clean.slice(0, 1200));
+ if (!window.speechSynthesis) {
+ opts.onEnd?.();
+ return;
+ }
+ queue.push(clean.slice(0, 1200));
+ pump(opts);
+}
+
+/**
+ * Add text to the speech queue while another sentence is still playing.
+ * Used with streaming replies, so the first sentence starts as soon as it
+ * arrives instead of waiting for the whole reply.
+ */
+export function speakMore(text: string, opts: SpeakOptions = {}): void {
+ const clean = cleanForSpeech(text);
+ if (!clean) return;
+ if (!window.speechSynthesis) return;
+ queue.push(clean);
+ pump(opts);
+}
+
+function pump(opts: SpeakOptions): void {
+ if (running) return;
+ const next = queue.shift();
+ if (next === undefined) return;
+ runUtterance(next, opts);
+}
+
+function runUtterance(clean: string, opts: SpeakOptions): void {
+ const synth = window.speechSynthesis;
+ running = true;
+ const u = new SpeechSynthesisUtterance(clean);
  const voice = pickVoice(synth.getVoices(), opts.voiceURI);
  if (voice) u.voice = voice;
-  u.rate = 1.02;
-  u.pitch = 1;
+ u.rate = 1.02;
+ u.pitch = 1;
 
-  // Some browsers never fire onend (for example when no voice is installed).
-  // The watchdog makes sure Live mode starts listening again.
-  const seq = ++speakSeq;
-  let done = false;
-  const finish = () => {
-    if (done || seq !== speakSeq) return;
-    done = true;
-    window.clearTimeout(watchdog);
-    setSpeaking(false);
-    opts.onEnd?.();
-  };
-  u.onstart = () => setSpeaking(true);
-  u.onend = finish;
-  u.onerror = finish;
-  setSpeaking(true);
-  window.clearTimeout(watchdog);
-  watchdog = window.setTimeout(finish, Math.min(120000, clean.length * 85 + 4000));
-  synth.speak(u);
+ // Some browsers never fire onend (for example when no voice is installed).
+ // The watchdog makes sure Live mode starts listening again.
+ const seq = ++speakSeq;
+ let done = false;
+ const finish = () => {
+ if (done || seq !== speakSeq) return;
+ done = true;
+ window.clearTimeout(watchdog);
+ running = false;
+ if (queue.length) {
+ pump(opts);
+ return;
+ }
+ setSpeaking(false);
+ opts.onEnd?.();
+ };
+ u.onstart = () => setSpeaking(true);
+ u.onend = finish;
+ u.onerror = finish;
+ setSpeaking(true);
+ window.clearTimeout(watchdog);
+ watchdog = window.setTimeout(finish, Math.min(120000, clean.length * 85 + 4000));
+ synth.speak(u);
 }
 
 export function stopSpeaking(): void {
-  speakSeq++;
-  window.clearTimeout(watchdog);
-  try {
-    window.speechSynthesis?.cancel();
-  } catch {
-    /* ignore */
-  }
-  setSpeaking(false);
+ speakSeq++;
+ queue = [];
+ running = false;
+ window.clearTimeout(watchdog);
+ try {
+ window.speechSynthesis?.cancel();
+ } catch {
+ /* ignore */
+ }
+ setSpeaking(false);
 }
 
 export function getVoices(): SpeechSynthesisVoice[] {

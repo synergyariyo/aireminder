@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowUp, AudioLines, Eraser, Globe, Mic, MicOff, Paperclip, Square, X } from 'lucide-react';
+import { ArrowUp, AudioLines, Eraser, Globe, Mic, MicOff, Paperclip, Square, VolumeX, X } from 'lucide-react';
 import { AILogo } from './Logo';
 import { useStore } from '../store';
 import { isOnline } from '../lib/ai';
-import { createRecognizer, type Recognizer } from '../lib/speech';
+import { createRecognizer, isSpeaking, onSpeakingChange, stopSpeaking, type Recognizer } from '../lib/speech';
 import { fileToDoc } from '../lib/docs';
 import { cloudReadUrl, cloudTranscribe } from '../lib/cloud';
 import { RichText } from './RichText';
@@ -39,12 +39,15 @@ export function Chat() {
     };
   }, []);
   const online = isOnline(state.settings) && netUp;
+ const [speaking, setSpeaking] = useState(() => (typeof window === 'undefined' ? false : isSpeaking()));
+ useEffect(() => onSpeakingChange(setSpeaking), []);
   const offlineLabel = state.settings.offlineMode ? 'Offline mode' : netUp ? 'Offline help' : 'Offline · no internet';
   const name = state.settings.name.trim();
 
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [state.messages.length, isBusy]);
+   const lastMsg = state.messages[state.messages.length - 1];
+ useEffect(() => {
+ endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+ }, [state.messages.length, isBusy, lastMsg?.content]);
 
   useEffect(() => () => recRef.current?.stop(), []);
 
@@ -192,9 +195,14 @@ export function Chat() {
             <span className="dot" />
             {online ? `Online · ${state.settings.model}` : offlineLabel}
           </span>
-          <button className="btn btn-soft" onClick={() => setLive(true)}>
-            <Mic size={16} /> Live mode
-          </button>
+           <button className="btn btn-soft" onClick={() => setLive(true)}>
+ <Mic size={16} /> Live mode
+ </button>
+ {speaking && (
+ <button className="btn btn-ghost" onClick={stopSpeaking} title="Stop the voice">
+ <VolumeX size={16} /> Stop voice
+ </button>
+ )}
           <button className="btn btn-ghost" onClick={clearChat} disabled={!state.messages.length}>
             <Eraser size={16} /> Clear
           </button>
@@ -234,18 +242,18 @@ export function Chat() {
             </div>
           ))}
 
-          {isBusy && (
-            <div className="msg assistant">
-              <div className="avatar avatar-ai">
-                <AILogo size={30} />
-              </div>
-              <div className="bubble typing">
-                <span />
-                <span />
-                <span />
-              </div>
-            </div>
-          )}
+           {isBusy && !(lastMsg?.role === 'assistant' && lastMsg.content) && (
+ <div className="msg assistant">
+ <div className="avatar avatar-ai">
+ <AILogo size={30} />
+ </div>
+ <div className="bubble typing">
+ <span />
+ <span />
+ <span />
+ </div>
+ </div>
+ )}
           <div ref={endRef} />
         </div>
 

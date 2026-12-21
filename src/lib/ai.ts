@@ -229,83 +229,196 @@ function errorDetail(j: any): string {
   return j?.error?.message || j?.message || '';
 }
 
+async function throwForStatus(res: Response): Promise<never> {
+ let detail = '';
+ try {
+ detail = errorDetail(await res.json());
+ } catch {
+ /* not JSON */
+ }
+ if (!detail) detail = (await res.text().catch(() => '')).slice(0, 160);
+ if (res.status === 401 || res.status === 403) throw new Error(`The API rejected the key (${res.status}). ${detail}`.trim());
+ if (res.status === 404) throw new Error(`Endpoint not found (404). Check the API base URL and the model name. ${detail}`.trim());
+ if (res.status === 429) throw new Error(`The API is busy or the quota is used up (429). ${detail}`.trim());
+ throw new Error(`AI service error ${res.status}. ${detail}`.trim());
+}
+
 async function callChat(settings: Settings, body: Record<string, any>): Promise<any> {
-  let res: Response;
-  try {
-    res = await aiFetch(settings, '/chat/completions', { method: 'POST', body });
-  } catch (e) {
-    if (e instanceof CloudError) throw e;
-    throw new Error('Network error. Check your internet connection and the API base URL.');
-  }
-  if (!res.ok) {
-    let detail = '';
-    try {
-      detail = errorDetail(await res.json());
-    } catch {
-      /* not JSON */
-    }
-    if (!detail) detail = (await res.text().catch(() => '')).slice(0, 160);
-    if (res.status === 401 || res.status === 403) throw new Error(`The API rejected the key (${res.status}). ${detail}`.trim());
-    if (res.status === 404) throw new Error(`Endpoint not found (404). Check the API base URL and the model name. ${detail}`.trim());
-    if (res.status === 429) throw new Error(`The API is busy or the quota is used up (429). ${detail}`.trim());
-    throw new Error(`AI service error ${res.status}. ${detail}`.trim());
-  }
-  return res.json();
+ let res: Response;
+ try {
+ res = await aiFetch(settings, '/chat/completions', { method: 'POST', body });
+ } catch (e) {
+ if (e instanceof CloudError) throw e;
+ throw new Error('Network error. Check your internet connection and the API base URL.');
+ }
+ if (!res.ok) await throwForStatus(res);
+ return res.json();
+}
+
+interface RawToolCall {
+ id: string;
+ name: string;
+ args: string;
+}
+
+/**
+ * Ask the model with stream: true and read words as they arrive.
+ * Calls onToken for each piece of text. Tool calls come back as raw parts
+ * so the agent loop can run them and continue.
+ */
+async function streamChat(
+ settings: Settings,
+ messages: any[],
+ onToken?: (chunk: string) => void
+): Promise<{ content: string; toolCalls: RawToolCall[] }> {
+ let res: Response;
+ try {
+ res = await aiFetch(settings, '/chat/completions', {
+ method: 'POST',
+ body: {
+ model: settings.model.trim(),
+ messages,
+ tools: TOOLS,
+ tool_choice: 'auto',
+ temperature: 0.6,
+ max_tokens: 900,
+ stream: true,
+ },
+ });
+ } catch (e) {
+ if (e instanceof CloudError) throw e;
+ throw new Error('Network error. Check your internet connection and the API base URL.');
+ }
+ if (!res.ok) await throwForStatus(res);
+
+ // Some providers answer with plain JSON instead of a stream. Handle that too.
+ const ct = res.headers.get('content-type') || '';
+ if (!ct.includes('text/event-stream') || !res.body) {
+ const data = await res.json();
+ const msg = data?.choices?.[0]?.message;
+ if (!msg) throw new Error('The AI service returned an empty reply.');
+ const content = String(msg.content || '');
+ if (content && onToken) onToken(content);
+ const toolCalls: RawToolCall[] = Array.isArray(msg.tool_calls)
+ ? msg.tool_calls.map((c: any, i: number) => ({
+ id: String(c.id || `call_${i}`),
+ name: String(c.function?.name || ''),
+ args: String(c.function?.arguments || '{}'),
+ }))
+ : [];
+ return { content, toolCalls };
+ }
+
+ const reader = res.body.getReader();
+ const decoder = new TextDecoder();
+ let buf = '';
+ let content = '';
+ const calls = new Map<number, RawToolCall>();
+
+ const handleLine = (line: string) => {
+ const t = line.trim();
+ if (!t.startsWith('data:')) return;
+ const payload = t.slice(5).trim();
+ if (!payload || payload === '[DONE]') return;
+ let j: any;
+ try {
+ j = JSON.parse(payload);
+ } catch {
+ return;
+ }
+ const delta = j?.choices?.[0]?.delta;
+ if (!delta) return;
+ if (typeof delta.content === 'string' && delta.content) {
+ content += delta.content;
+ onToken?.(delta.content);
+ }
+ for (const tc of delta.tool_calls || []) {
+ const i = typeof tc.index === 'number' ? tc.index : 0;
+ let c = calls.get(i);
+ if (!c) {
+ c = { id: '', name: '', args: '' };
+ calls.set(i, c);
+ }
+ if (tc.id) c.id = String(tc.id);
+ c.name += tc.function?.name || '';
+ c.args += tc.function?.arguments || '';
+ }
+ };
+
+ while (true) {
+ const { done, value } = await reader.read();
+ if (done) break;
+ buf += decoder.decode(value, { stream: true });
+ let nl: number;
+ while ((nl = buf.indexOf('\n')) >= 0) {
+ handleLine(buf.slice(0, nl));
+ buf = buf.slice(nl + 1);
+ }
+ }
+ buf += decoder.decode();
+ if (buf.trim()) handleLine(buf);
+
+ return {
+ content,
+ toolCalls: [...calls.entries()]
+ .sort((a, b) => a[0] - b[0])
+ .map(([, c]) => ({ id: c.id || `call_${calls.size}`, name: c.name, args: c.args || '{}' })),
+ };
 }
 
 export async function chatWithAgent(
-  settings: Settings,
-  history: ChatTurn[],
-  userText: string,
-  ctx: ToolCtx
+ settings: Settings,
+ history: ChatTurn[],
+ userText: string,
+ ctx: ToolCtx,
+ onToken?: (chunk: string) => void
 ): Promise<{ content: string; offline: boolean }> {
-  if (!isOnline(settings)) return { content: offlineReply(userText, settings, ctx), offline: true };
-  if (!settings.model.trim()) throw new Error('No model name is set. Add one in Settings → AI connection.');
+ if (!isOnline(settings)) return { content: offlineReply(userText, settings, ctx), offline: true };
+ if (!settings.model.trim()) throw new Error('No model name is set. Add one in Settings → AI connection.');
 
-  // Keep only the last few turns and trim long messages, so each chat uses fewer tokens.
-  const messages: any[] = [
-    { role: 'system', content: buildSystemPrompt(settings, ctx) },
-    ...history.slice(-10).map((m) => ({ role: m.role, content: m.content.slice(0, 2000) })),
-    { role: 'user', content: userText },
-  ];
+ // Keep only the last few turns and trim long messages, so each chat uses fewer tokens.
+ const messages: any[] = [
+ { role: 'system', content: buildSystemPrompt(settings, ctx) },
+ ...history.slice(-10).map((m) => ({ role: m.role, content: m.content.slice(0, 2000) })),
+ { role: 'user', content: userText },
+ ];
 
-  try {
-    for (let round = 0; round < 5; round++) {
-      const data = await callChat(settings, {
-        model: settings.model.trim(),
-        messages,
-        tools: TOOLS,
-        tool_choice: 'auto',
-        temperature: 0.6,
-        max_tokens: 900,
-      });
-      const msg = data?.choices?.[0]?.message;
-      if (!msg) throw new Error('The AI service returned an empty reply.');
+ try {
+ for (let round = 0; round < 5; round++) {
+ const out = await streamChat(settings, messages, onToken);
 
-      if (Array.isArray(msg.tool_calls) && msg.tool_calls.length) {
-        messages.push(msg);
-        for (const call of msg.tool_calls) {
-          let args: Record<string, any> = {};
-          try {
-            args = JSON.parse(call.function?.arguments || '{}');
-          } catch {
-            args = {};
-          }
-          let result: string;
-          try {
-            result = ctx.runTool(call.function?.name, args);
-          } catch (e) {
-            result = `Tool error: ${e instanceof Error ? e.message : String(e)}`;
-          }
-          messages.push({ role: 'tool', tool_call_id: call.id, content: result });
-        }
-        continue;
-      }
-      const content = String(msg.content || '').trim();
-      return { content: content || 'Okay.', offline: false };
-    }
-    return { content: 'I did the actions, but I could not write a summary. Please check your goals page.', offline: false };
-  } catch (e) {
+ if (out.toolCalls.length) {
+ messages.push({
+ role: 'assistant',
+ content: out.content || null,
+ tool_calls: out.toolCalls.map((c, i) => ({
+ id: c.id || `call_${i}`,
+ type: 'function',
+ function: { name: c.name, arguments: c.args },
+ })),
+ });
+ for (const call of out.toolCalls) {
+ let args: Record<string, any> = {};
+ try {
+ args = JSON.parse(call.args || '{}');
+ } catch {
+ args = {};
+ }
+ let result: string;
+ try {
+ result = ctx.runTool(call.name, args);
+ } catch (e) {
+ result = `Tool error: ${e instanceof Error ? e.message : String(e)}`;
+ }
+ messages.push({ role: 'tool', tool_call_id: call.id || `call_${messages.length}`, content: result });
+ }
+ continue;
+ }
+ const content = out.content.trim();
+ return { content: content || 'Okay.', offline: false };
+ }
+ return { content: 'I did the actions, but I could not write a summary. Please check your goals page.', offline: false };
+ } catch (e) {
     // No internet, or the AI service is not reachable: answer with the offline helper.
     const msg = e instanceof Error ? e.message : '';
     if (e instanceof CloudError || /network error|failed to fetch|not reachable|load failed/i.test(msg)) {
