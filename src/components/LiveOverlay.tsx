@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type PointerEvent as React
 import { createPortal } from 'react-dom';
 import { Maximize2, Mic, Minimize2, Send, Square } from 'lucide-react';
 import { useStore } from '../store';
-import { createRecognizer, isSpeaking, onSpeakingChange, stopSpeaking, type Recognizer } from '../lib/speech';
+import { createRecognizer, isSpeaking, onSpeakingChange, recentSpoken, stopSpeaking, type Recognizer } from '../lib/speech';
 import { notifyPermission, requestNotifyPermission, type NotifyPermission } from '../lib/notify';
 import { pipSupported, requestPipWindow } from '../lib/pip';
 import widgetCss from '../liveWidget.css?inline';
@@ -98,7 +98,14 @@ export function LiveOverlay() {
  useEffect(() => {
  const rec = createRecognizer({
  onFinal: (text) => {
- void sendMessage(text);
+ const t = text.trim();
+ if (!t) return;
+ // Ignore the AI's own voice coming back through the microphone.
+ const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
+ if (isSpeaking() && recentSpoken() && norm(recentSpoken()).includes(norm(t))) return;
+ // The user is speaking: pause the voice at once and listen.
+ if (isSpeaking()) stopSpeaking();
+ void sendMessage(t);
  },
  onListeningChange: (v) => {
  setListening(v);
@@ -124,10 +131,9 @@ export function LiveOverlay() {
  }
  const off = onSpeakingChange((s) => {
  setSpeaking(s);
- if (s) rec.stop();
- else rec.start();
  });
- if (!isSpeaking()) rec.start();
+ // Keep listening even while the AI speaks, so the user can interrupt it.
+ rec.start();
  return () => {
  off();
  rec.stop();

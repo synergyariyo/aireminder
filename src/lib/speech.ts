@@ -5,6 +5,12 @@ let speakSeq = 0;
 let watchdog: number | undefined;
 let queue: string[] = [];
 let running = false;
+let spokenRecent = '';
+
+/** The words the AI spoke recently. Live mode uses this to ignore its own voice. */
+export function recentSpoken(): string {
+ return spokenRecent;
+}
 const speakingListeners = new Set<(s: boolean) => void>();
 
 function setSpeaking(v: boolean) {
@@ -125,6 +131,7 @@ function pump(opts: SpeakOptions): void {
 function runUtterance(clean: string, opts: SpeakOptions): void {
  const synth = window.speechSynthesis;
  running = true;
+ spokenRecent = (spokenRecent + ' ' + clean).slice(-500);
  const u = new SpeechSynthesisUtterance(clean);
  const voice = pickVoice(synth.getVoices(), opts.voiceURI);
  if (voice) u.voice = voice;
@@ -160,6 +167,7 @@ export function stopSpeaking(): void {
  speakSeq++;
  queue = [];
  running = false;
+ spokenRecent = '';
  window.clearTimeout(watchdog);
  try {
  window.speechSynthesis?.cancel();
