@@ -71,8 +71,10 @@ export interface Settings {
  ownKey: boolean;
  /** 'free' = Reminder 1.0, 'pro' = Reminder Pro. */
  plan: 'free' | 'pro';
- /** 'light' | 'dark' | 'system'. Saved in Cloudflare with the other settings. */
- theme: 'light' | 'dark' | 'system';
+   /** 'light' | 'dark' | 'system'. Saved in Cloudflare with the other settings. */
+  theme: 'light' | 'dark' | 'system';
+  /** Profile picture as a small image data URL. Empty means show the first letter of the name. */
+  avatar: string;
 }
 
 export interface AppState {

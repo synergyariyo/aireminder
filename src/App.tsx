@@ -66,7 +66,7 @@ export default function App() {
 
  return (
     <div className="app">
-      <Sidebar tab={tab} onTab={setTab} live={live} onToggleLive={() => setLive(!live)} name={state.settings.name} isAdmin={user.role === 'admin'} />
+      <Sidebar tab={tab} onTab={setTab} live={live} onToggleLive={() => setLive(!live)} name={state.settings.name} avatar={state.settings.avatar} isAdmin={user.role === 'admin'} />
 
       <div className="main">
         <header className="topbar">

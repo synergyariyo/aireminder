@@ -15,11 +15,12 @@ interface Props {
  onTab: (t: Tab) => void;
  live: boolean;
  onToggleLive: () => void;
- name: string;
- isAdmin?: boolean;
+   name: string;
+  avatar?: string;
+  isAdmin?: boolean;
 }
 
-export function Sidebar({ tab, onTab, live, onToggleLive, name, isAdmin }: Props) {
+export function Sidebar({ tab, onTab, live, onToggleLive, name, avatar, isAdmin }: Props) {
   const initial = (name.trim()[0] || 'R').toUpperCase();
   return (
     <aside className="sidebar">
@@ -54,7 +55,11 @@ export function Sidebar({ tab, onTab, live, onToggleLive, name, isAdmin }: Props
         </button>
 
         <div className="side-user">
-          <span className="avatar-letter">{initial}</span>
+          {avatar ? (
+            <img src={avatar} alt="" className="avatar-letter avatar-photo" />
+          ) : (
+            <span className="avatar-letter">{initial}</span>
+          )}
           <div>
             <strong>{name.trim() || 'Friend'}</strong>
             <span>Personal workspace</span>

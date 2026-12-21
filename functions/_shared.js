@@ -52,6 +52,15 @@ export function htmlToText(html) {
  .trim();
 }
 
+/** A small profile picture data URL. Anything else becomes empty (uses the name letter). */
+function cleanAvatar(v) {
+  if (typeof v !== 'string') return '';
+  const s = v.trim();
+  if (!/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/.test(s)) return '';
+  if (s.length > 120000) return ''; // about 90 KB max, so KV storage stays small
+  return s;
+}
+
 export function cleanSettings(input) {
   const s = input && typeof input === 'object' ? input : {};
   const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -67,6 +76,7 @@ export function cleanSettings(input) {
     speakReplies: s.speakReplies !== false,
     voiceURI: str(s.voiceURI, 200),
     theme: s.theme === 'dark' || s.theme === 'light' ? s.theme : 'system',
+    avatar: cleanAvatar(s.avatar),
     updatedAt: Date.now(),
   };
 }

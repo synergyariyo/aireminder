@@ -37,8 +37,9 @@ const DEFAULT_SETTINGS: Settings = {
  cloud: false,
  hasKey: false,
  ownKey: false,
- plan: 'free',
- theme: 'system',
+   plan: 'free',
+  theme: 'system',
+  avatar: '',
 };
 
 function emptyState(settings: Settings = DEFAULT_SETTINGS): AppState {
@@ -266,10 +267,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  'timezone',
  'speakReplies',
  'voiceURI',
- 'theme',
- 'plan',
- 'onboarded',
- ];
+   'theme',
+  'avatar',
+  'plan',
+  'onboarded',
+  ];
  const patch: Partial<Settings> = {};
  for (const k of keys) {
  if (prev[k] !== cur[k]) (patch as Record<string, unknown>)[k] = cur[k];

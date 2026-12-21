@@ -127,8 +127,9 @@ function cloudSettings(pub: any): Settings {
  hasKey: !!pub?.hasKey,
  ownKey: !!pub?.apiBaseUrl && !!pub?.hasKey,
  plan: pub?.plan === 'pro' ? 'pro' : 'free',
- theme: pub?.theme === 'dark' || pub?.theme === 'light' ? pub.theme : 'system',
- };
+     theme: pub?.theme === 'dark' || pub?.theme === 'light' ? pub.theme : 'system',
+    avatar: typeof pub?.avatar === 'string' ? pub.avatar : '',
+  };
 }
 
 /**
@@ -147,8 +148,9 @@ export async function saveCloudSettings(draft: Partial<Settings>): Promise<Setti
  'timezone',
  'speakReplies',
  'voiceURI',
- 'theme',
- 'plan',
+     'theme',
+    'avatar',
+    'plan',
  'onboarded',
  ];
  for (const k of keys) {

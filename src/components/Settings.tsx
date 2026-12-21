@@ -1,10 +1,41 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, ChevronLeft, Download, KeyRound, LogOut, Monitor, Moon, RotateCcw, Sun, Upload, User, Volume2 } from 'lucide-react';
+import { Bell, Camera, ChevronLeft, Download, KeyRound, LogOut, Monitor, Moon, RotateCcw, Sun, Trash2, Upload, User, Volume2 } from 'lucide-react';
 import { useStore } from '../store';
 import { saveCloudSettings } from '../lib/cloud';
 import { getVoices, sortedVoices, speak } from '../lib/speech';
 import { notifyPermission, requestNotifyPermission, showNotification, type NotifyPermission } from '../lib/notify';
 import { dayKey } from '../lib/date';
+
+const MAX_AVATAR_CHARS = 120000;
+
+/** Shrink the chosen picture to a small square JPEG so Cloudflare storage stays small. */
+async function resizeAvatar(file: File): Promise<string> {
+ if (!file.type.startsWith('image/')) throw new Error('Pick an image file.');
+ const url = URL.createObjectURL(file);
+ try {
+ const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+ const el = new Image();
+ el.onload = () => resolve(el);
+ el.onerror = () => reject(new Error('That image could not be opened.'));
+ el.src = url;
+ });
+ const size = 256;
+ const canvas = document.createElement('canvas');
+ canvas.width = size;
+ canvas.height = size;
+ const ctx = canvas.getContext('2d');
+ if (!ctx) throw new Error('Your browser could not resize the image.');
+ const w = img.naturalWidth || size;
+ const h = img.naturalHeight || size;
+ const side = Math.min(w, h);
+ ctx.drawImage(img, (w - side) / 2, (h - side) / 2, side, side, 0, 0, size, size);
+ const out = canvas.toDataURL('image/jpeg', 0.82);
+ if (out.length > MAX_AVATAR_CHARS) throw new Error('That picture is too big. Pick a smaller one.');
+ return out;
+ } finally {
+ URL.revokeObjectURL(url);
+ }
+}
 
 const TIMEZONES: { value: string; label: string }[] = [
  { value: 'Africa/Lagos', label: 'Africa/Lagos (Nigeria, WAT)' },
@@ -31,6 +62,8 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>(getVoices());
  const [perm, setPerm] = useState<NotifyPermission>(notifyPermission());
  const importRef = useRef<HTMLInputElement | null>(null);
+ const avatarRef = useRef<HTMLInputElement | null>(null);
+ const [savingAvatar, setSavingAvatar] = useState(false);
 
  useEffect(() => {
  const load = () => setVoices(getVoices());
@@ -44,6 +77,31 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  updateSettings({ name: name.trim() });
  void saveCloudSettings({ name: name.trim() }).catch(() => undefined);
  notify('Profile saved.');
+ };
+
+ const onAvatarFile = async (file: File) => {
+ setSavingAvatar(true);
+ try {
+ const avatar = await resizeAvatar(file);
+ await saveCloudSettings({ avatar });
+ updateSettings({ avatar });
+ notify('Profile picture saved.');
+ } catch (e) {
+ notify(e instanceof Error ? e.message : 'The picture could not be saved.');
+ }
+ setSavingAvatar(false);
+ };
+
+ const removeAvatar = async () => {
+ setSavingAvatar(true);
+ try {
+ await saveCloudSettings({ avatar: '' });
+ updateSettings({ avatar: '' });
+ notify('Profile picture removed.');
+ } catch (e) {
+ notify(e instanceof Error ? e.message : 'The picture could not be removed.');
+ }
+ setSavingAvatar(false);
  };
 
  const chooseModel = (model: 'reminder-1.0' | 'reminder-pro') => {
@@ -158,6 +216,41 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  <LogOut size={15} /> Sign out
  </button>
  </div>
+ <div className="set-row avatar-row">
+ <span className="avatar-preview">
+ {s.avatar ? (
+ <img src={s.avatar} alt="Your profile picture" />
+ ) : (
+ <span>{(name.trim()[0] || user.email[0] || 'R').toUpperCase()}</span>
+ )}
+ </span>
+ <div>
+ <strong>Profile picture</strong>
+ <p className="fine">Shown on your sidebar. Saved in Cloudflare for your account on every device.</p>
+ </div>
+ <div className="set-actions">
+ <button className="btn btn-ghost" onClick={() => avatarRef.current?.click()} disabled={savingAvatar}>
+ <Camera size={15} /> {savingAvatar ? 'Saving…' : s.avatar ? 'Change picture' : 'Add picture'}
+ </button>
+ {s.avatar && (
+ <button className="btn btn-ghost" onClick={() => void removeAvatar()} disabled={savingAvatar}>
+ <Trash2 size={15} /> Remove
+ </button>
+ )}
+ <input
+ ref={avatarRef}
+ type="file"
+ accept="image/*"
+ hidden
+ onChange={(e) => {
+ const f = e.target.files?.[0];
+ if (f) void onAvatarFile(f);
+ e.target.value = '';
+ }}
+ />
+ </div>
+ </div>
+
  <div className="set-row">
  <label className="field grow">
  <span>Your name</span>
