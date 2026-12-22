@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ChevronLeft, KeyRound, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
+import { ChevronLeft, KeyRound, Lock, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
 import { adminAction, adminList, type AdminPasswordRequest, type AdminUserRow } from '../../lib/cloud';
 
 export function AdminPage({ onBack }: { onBack: () => void }) {
@@ -53,6 +53,24 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
  if (res && res.code) setCodes((c) => ({ ...c, [email]: String(res.code) }));
  };
 
+ const makeLoginCode = async (email: string) => {
+ setErr('');
+ const res = await act({ action: 'loginCode', email });
+ if (res && res.code) setCodes((c) => ({ ...c, ['login:' + email]: String(res.code) }));
+ };
+
+ const setTempPassword = async (email: string) => {
+ setErr('');
+ const pw = window.prompt(`Type a new password for ${email} (at least 8 characters).\nSend it to the user in a safe way. They sign in with it, then change it in Settings.`);
+ if (!pw) return;
+ if (pw.length < 8) {
+ setErr('The password must be at least 8 characters.');
+ return;
+ }
+ const res = await act({ action: 'tempPassword', email, password: pw });
+ if (res && res.ok) setCodes((c) => ({ ...c, ['temp:' + email]: 'Password set. Other devices are signed out.' }));
+ };
+
  const saveShared = () => {
  void act({ action: 'sharedKey', apiBaseUrl: base.trim(), apiKey: key.trim(), model: model.trim(), proModel: proModel.trim() });
  setKey('');
@@ -103,6 +121,7 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
  <KeyRound size={15} /> Make reset code
  </button>
  {codes[r.email] && <code className="reset-code">{codes[r.email]}</code>}
+ {codes['login:' + r.email] && <code className="reset-code">Login code: {codes['login:' + r.email]}</code>}
  </div>
  </div>
  ))}
@@ -165,6 +184,7 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
  <span>Plan</span>
  <span>Role</span>
  <span>Own key</span>
+ <span>Access help</span>
  <span>Delete</span>
  </div>
  {rows.map((u) => (
@@ -192,6 +212,16 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
  </select>
  </span>
  <span>{u.hasOwnKey ? 'Yes' : 'Shared'}</span>
+ <span className="set-actions" style={{ flexWrap: 'wrap', gap: 6 }}>
+ <button className="btn btn-ghost" title="Make a one-time login code (no password)" disabled={busy} onClick={() => void makeLoginCode(u.email)}>
+ <KeyRound size={13} /> Code
+ </button>
+ <button className="btn btn-ghost" title="Set a new password for this user" disabled={busy} onClick={() => void setTempPassword(u.email)}>
+<Lock size={13} /> Password
+ </button>
+ {codes['login:' + u.email] && <code className="reset-code">{codes['login:' + u.email]}</code>}
+ {codes['temp:' + u.email] && <code className="reset-code">{codes['temp:' + u.email]}</code>}
+ </span>
  <span>
  <button
  className="icon-btn danger"

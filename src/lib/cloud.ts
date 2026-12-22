@@ -86,6 +86,37 @@ export async function requestPasswordReset(email: string): Promise<void> {
  await call('POST', '/auth', { mode: 'reset-request', email });
 }
 
+/** Sign in with a one-time code (backup code or an admin login code). */
+export async function loginWithCode(email: string, code: string): Promise<AccountUser> {
+ const res = await call('POST', '/auth', { mode: 'login', email, code });
+ const j: any = await res.json().catch(() => null);
+ return j?.user as AccountUser;
+}
+
+/** Get the recovery question saved for an email. */
+export async function getRecoveryQuestion(email: string): Promise<string> {
+ const res = await call('POST', '/auth', { mode: 'get-question', email });
+ const j: any = await res.json().catch(() => null);
+ return String(j?.question || '');
+}
+
+/** Reset the password with the recovery answer. Signs this device in. */
+export async function resetWithQuestion(email: string, answer: string, newPassword: string): Promise<void> {
+ await call('POST', '/auth', { mode: 'reset-question', email, answer, newPassword });
+}
+
+/** Save a recovery question and answer for the signed-in user. */
+export async function setRecovery(question: string, answer: string): Promise<void> {
+ await call('POST', '/auth', { mode: 'set-recovery', question, answer });
+}
+
+/** Make 8 one-time backup codes. The codes are shown once and never stored. */
+export async function makeBackupCodes(): Promise<string[]> {
+ const res = await call('POST', '/auth', { mode: 'backup-codes' });
+ const j: any = await res.json().catch(() => null);
+ return Array.isArray(j?.codes) ? j.codes.map(String) : [];
+}
+
 /** Set a new password with a one-time code from the admin. Signs this device in. */
 export async function resetPassword(email: string, code: string, newPassword: string): Promise<void> {
  await call('POST', '/auth', { mode: 'reset', email, code, newPassword });

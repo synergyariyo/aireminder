@@ -2245,7 +2245,7 @@ select {
 /* ---------------- Admin ---------------- */
 
 .admin-table { display: grid; gap: 4px; overflow-x: auto; }
-.admin-row { display: grid; grid-template-columns: 1fr 1.4fr 0.9fr 0.9fr 0.7fr; gap: 8px; align-items: center; padding: 8px 4px; border-bottom: 1px solid var(--line); font-size: 13px; min-width: 560px; }
+.admin-row { display: grid; grid-template-columns: 1fr 1.4fr 0.9fr 0.9fr 0.7fr 1.6fr 0.5fr; gap: 8px; align-items: center; padding: 8px 4px; border-bottom: 1px solid var(--line); font-size: 13px; min-width: 720px; }
 .admin-head { color: var(--muted); font-weight: 600; }
 .admin-row select { font: inherit; padding: 4px 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); }
 .admin-email { overflow-wrap: anywhere; }

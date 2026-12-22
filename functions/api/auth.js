@@ -133,6 +133,50 @@ async function authPost(context) {
    const t = tooMany(limit.retryAfter);
    return json({ error: t.error }, t.status);
   }
+  // One-time code sign-in: a backup code from Settings, or a login code the admin made.
+  const code = String(body?.code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (code && !password) {
+  const codeLimit = await rateLimit(env, 'code-login:' + ip + ':' + email, 10, 900);
+  if (!codeLimit.ok) {
+  const t = tooMany(codeLimit.retryAfter);
+  return json({ error: t.error }, t.status);
+  }
+  const badCode = { error: 'The email or code is not correct.' };
+  const user = await getUserByEmail(env, email);
+  if (!user) return json(badCode, 401);
+  let lgin = null;
+  try {
+  const raw = await env.REMINDER_KV.get('lgin:' + email);
+  lgin = raw ? JSON.parse(raw) : null;
+  } catch {
+  lgin = null;
+  }
+  let ok = false;
+  if (lgin && lgin.hash && Number(lgin.exp) > Date.now() && safeEqual(await hashText(code), lgin.hash)) {
+  ok = true;
+  try {
+  await env.REMINDER_KV.delete('lgin:' + email);
+  } catch {
+  /* best-effort cleanup */
+  }
+  } else if (Array.isArray(user.bk)) {
+  const codeHash = await hashText(code);
+  const idx = user.bk.indexOf(codeHash);
+  if (idx >= 0) {
+  ok = true;
+  user.bk = user.bk.filter((_, i) => i !== idx);
+  }
+  }
+  if (!ok) return json(badCode, 401);
+  user.lastLogin = Date.now();
+  try {
+  await env.REMINDER_KV.put('user:' + email, JSON.stringify(user));
+  } catch {
+  return json({ error: 'Storage did not save. Please try again in a minute.' }, 500);
+  }
+  return startSession(env, email, { ok: true, user: publicUser(user) });
+  }
+
   if (password.length > 200) return json({ error: 'The email or password is not correct.' }, 401);
   const user = await getUserByEmail(env, email);
   if (!user || !user.passHash || !user.salt) return json({ error: 'The email or password is not correct.' }, 401);
@@ -272,6 +316,97 @@ async function authPost(context) {
   /* cleanup is best-effort; the new password is already saved */
   }
   return startSession(env, user.email, { ok: true, user: publicUser(user) });
+ }
+
+ // The signed-in user saves a recovery question and answer.
+ if (mode === 'set-recovery') {
+ const sessionEmail = await getSessionEmail(request, env);
+ if (!sessionEmail) return json({ error: 'Sign in first.' }, 401);
+ const q = String(body?.question || '').trim().slice(0, 120);
+ const a = String(body?.answer || '').trim().slice(0, 120);
+ if (q.length < 3 || a.length < 1) return json({ error: 'Add a short question and answer.' }, 400);
+ const user = await getUserByEmail(env, sessionEmail);
+ if (!user) return json({ error: 'Sign in first.' }, 401);
+ user.recQ = q;
+ user.recA = await hashText(a.toLowerCase());
+ try {
+ await env.REMINDER_KV.put('user:' + user.email, JSON.stringify(user));
+ } catch {
+ return json({ error: 'Storage did not save. Please try again in a minute.' }, 500);
+ }
+ return json({ ok: true });
+ }
+
+ // Show the recovery question for an email (only when one is saved).
+ if (mode === 'get-question') {
+ const limit = await rateLimit(env, 'getq:' + ip, 20, 3600);
+ if (!limit.ok) {
+ const t = tooMany(limit.retryAfter);
+ return json({ error: t.error }, t.status);
+ }
+ const user = await getUserByEmail(env, email);
+ if (!user || !user.recQ) return json({ error: 'No recovery question is saved for this email.' }, 404);
+ return json({ ok: true, question: user.recQ });
+ }
+
+ // Reset the password with the recovery answer. No admin needed.
+ if (mode === 'reset-question') {
+ const limit = await rateLimit(env, 'resetq:' + ip + ':' + email, 10, 900);
+ if (!limit.ok) {
+ const t = tooMany(limit.retryAfter);
+ return json({ error: t.error }, t.status);
+ }
+ const a = String(body?.answer || '').trim();
+ const next = String(body?.newPassword || '');
+ if (next.length < 8) return json({ error: 'The new password must be at least 8 characters.' }, 400);
+ if (next.length > 200) return json({ error: 'The new password is too long.' }, 400);
+ const user = await getUserByEmail(env, email);
+ if (!user || !user.recA) return json({ error: 'The answer is not correct.' }, 400);
+ if (!safeEqual(await hashText(a.toLowerCase()), user.recA)) {
+ return json({ error: 'The answer is not correct.' }, 400);
+ }
+ user.salt = randomHex(16);
+ user.passHash = await hashPassword(next, user.salt);
+ user.iter = PASSWORD_ITERATIONS;
+ try {
+ await env.REMINDER_KV.put('user:' + user.email, JSON.stringify(user));
+ } catch {
+ return json({ error: 'Storage did not save. Please try again in a minute.' }, 500);
+ }
+ try {
+ await revokeUserSessions(env, user.email);
+ } catch {
+ /* cleanup is best-effort; the new password is already saved */
+ }
+ return startSession(env, user.email, { ok: true, user: publicUser(user) });
+ }
+
+ // The signed-in user makes one-time backup codes for signing in.
+ if (mode === 'backup-codes') {
+ const sessionEmail = await getSessionEmail(request, env);
+ if (!sessionEmail) return json({ error: 'Sign in first.' }, 401);
+ const limit = await rateLimit(env, 'bkcodes:' + sessionEmail, 10, 3600);
+ if (!limit.ok) {
+ const t = tooMany(limit.retryAfter);
+ return json({ error: t.error }, t.status);
+ }
+ const user = await getUserByEmail(env, sessionEmail);
+ if (!user) return json({ error: 'Sign in first.' }, 401);
+ const codes = [];
+ const hashes = [];
+ for (let i = 0; i < 8; i++) {
+ const c = randomHex(3).toUpperCase();
+ codes.push(c.slice(0, 4) + '-' + c.slice(4));
+ hashes.push(await hashText(c));
+ }
+ user.bk = hashes;
+ try {
+ await env.REMINDER_KV.put('user:' + user.email, JSON.stringify(user));
+ } catch {
+ return json({ error: 'Storage did not save. Please try again in a minute.' }, 500);
+ }
+ // Plain codes are shown once and never stored.
+ return json({ ok: true, codes });
  }
 
  // Default: signup

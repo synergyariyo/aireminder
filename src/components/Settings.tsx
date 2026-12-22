@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Bell, Camera, ChevronLeft, Download, Image as ImageIcon, KeyRound, Lock, LogOut, Monitor, Moon, Palette, RotateCcw, Sun, Trash2, Upload, User, Volume2, WifiOff } from 'lucide-react';
 import { useStore } from '../store';
-import { changePassword, saveCloudSettings } from '../lib/cloud';
+import { changePassword, makeBackupCodes, saveCloudSettings, setRecovery } from '../lib/cloud';
 import { THEME_PRESETS } from '../lib/themes';
 import { getVoices, sortedVoices, speak } from '../lib/speech';
 import { notifyPermission, requestNotifyPermission, showNotification, type NotifyPermission } from '../lib/notify';
@@ -108,6 +108,11 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  const [newPw, setNewPw] = useState('');
  const [confirmPw, setConfirmPw] = useState('');
  const [savingPw, setSavingPw] = useState(false);
+ const [recQ, setRecQ] = useState('');
+ const [recA, setRecA] = useState('');
+ const [savingRec, setSavingRec] = useState(false);
+ const [backupCodes, setBackupCodes] = useState<string[]>([]);
+ const [makingCodes, setMakingCodes] = useState(false);
 
  useEffect(() => {
  const load = () => setVoices(getVoices());
@@ -172,6 +177,34 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  notify(e instanceof Error ? e.message : 'The password could not be changed.');
  }
  setSavingPw(false);
+ };
+
+ const saveRecovery = async () => {
+ if (recQ.trim().length < 3 || !recA.trim()) {
+ notify('Add a short question and answer.');
+ return;
+ }
+ setSavingRec(true);
+ try {
+ await setRecovery(recQ.trim(), recA.trim());
+ setRecA('');
+ notify('Recovery question saved. You can use it to reset your password on any device.');
+ } catch (e) {
+ notify(e instanceof Error ? e.message : 'The question could not be saved.');
+ }
+ setSavingRec(false);
+ };
+
+ const createCodes = async () => {
+ setMakingCodes(true);
+ try {
+ const codes = await makeBackupCodes();
+ setBackupCodes(codes);
+ notify('New backup codes made. Save them now. Old codes stop working.');
+ } catch (e) {
+ notify(e instanceof Error ? e.message : 'The codes could not be made.');
+ }
+ setMakingCodes(false);
  };
 
  const chooseModel = (model: 'reminder-1.0' | 'reminder-pro') => {
@@ -395,6 +428,50 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  </button>
  <em className="fine">Forgot it? Sign out, then choose “Forgot password?” on the sign-in page.</em>
  </div>
+ </div>
+ </section>
+
+ <section className="card set-card">
+ <div className="set-head">
+ <span className="set-icon">
+ <Lock size={18} />
+ </span>
+ <div>
+ <h3>Recovery question & backup codes</h3>
+ <p className="muted">Extra ways to get back into your account on any device. Keep your answers secret, like a password.</p>
+ </div>
+ </div>
+ <div className="set-grid">
+ <label className="field">
+ <span>Recovery question</span>
+ <input value={recQ} onChange={(e) => setRecQ(e.target.value)} placeholder="For example: Your first pet's name?" maxLength={120} />
+ </label>
+ <label className="field">
+ <span>Your answer</span>
+ <input type="password" value={recA} onChange={(e) => setRecA(e.target.value)} placeholder="Type your answer" autoComplete="off" maxLength={120} />
+ </label>
+ <div className="set-actions span-2">
+ <button className="btn btn-primary" onClick={() => void saveRecovery()} disabled={savingRec || !recQ.trim() || !recA.trim()}>
+ {savingRec ? 'Saving…' : 'Save recovery question'}
+ </button>
+ <em className="fine">On the sign-in page, choose “Forgot password?” and answer it to set a new password. No admin or email needed.</em>
+ </div>
+ <div className="set-actions span-2">
+ <button className="btn btn-ghost" onClick={() => void createCodes()} disabled={makingCodes}>
+ {makingCodes ? 'Making…' : 'Make 8 backup codes'}
+ </button>
+ <em className="fine">On the sign-in page, choose “Use a one-time code instead” and type one code. Each code works one time.</em>
+ </div>
+ {!!backupCodes.length && (
+ <div className="span-2">
+ <p className="fine">Save these codes now. They are not stored in this browser and cannot be shown again:</p>
+ <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6 }}>
+ {backupCodes.map((c) => (
+ <code key={c} className="reset-code" style={{ textAlign: 'center' }}>{c}</code>
+ ))}
+ </div>
+ </div>
+ )}
  </div>
  </section>
 

@@ -2,8 +2,10 @@ import {
  dataKey,
  getSessionEmail,
  getUserByEmail,
+ hashPassword,
  hashText,
  json,
+ PASSWORD_ITERATIONS,
  randomHex,
  revokeUserSessions,
  storageKey,
@@ -157,6 +159,45 @@ export async function onRequestPost(context) {
  { expirationTtl: 24 * 3600 }
  );
  return json({ ok: true, code, expiresAt });
+ }
+
+ // action === 'loginCode': make a one-time login code (no password needed)
+ if (action === 'loginCode') {
+ if (!target) return json({ error: 'Add the user email.' }, 400);
+ const user = await getUserByEmail(env, target);
+ if (!user) return json({ error: 'No account found with this email.' }, 404);
+ const code = randomHex(3).toUpperCase();
+ const expiresAt = Date.now() + 15 * 60 * 1000;
+ await env.REMINDER_KV.put(
+ 'lgin:' + target,
+ JSON.stringify({ exp: expiresAt, hash: await hashText(code) }),
+ { expirationTtl: 24 * 3600 }
+ );
+ return json({ ok: true, code, expiresAt });
+ }
+
+ // action === 'tempPassword': the admin sets a new password for a user
+ if (action === 'tempPassword') {
+ if (!target) return json({ error: 'Add the user email.' }, 400);
+ const next = String(body?.password || '');
+ if (next.length < 8) return json({ error: 'The password must be at least 8 characters.' }, 400);
+ if (next.length > 200) return json({ error: 'The password is too long.' }, 400);
+ const user = await getUserByEmail(env, target);
+ if (!user) return json({ error: 'No account found with this email.' }, 404);
+ user.salt = randomHex(16);
+ user.passHash = await hashPassword(next, user.salt);
+ user.iter = PASSWORD_ITERATIONS;
+ try {
+ await env.REMINDER_KV.put('user:' + target, JSON.stringify(user));
+ } catch {
+ return json({ error: 'Storage did not save. Please try again in a minute.' }, 500);
+ }
+ try {
+ await revokeUserSessions(env, target);
+ } catch {
+ /* best-effort */
+ }
+ return json({ ok: true });
  }
 
  // action === 'removeKey': clear a user's own key
