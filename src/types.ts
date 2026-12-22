@@ -80,6 +80,10 @@ export interface Settings {
  plan: 'free' | 'pro';
    /** 'light' | 'dark' | 'system'. Saved in Cloudflare with the other settings. */
   theme: 'light' | 'dark' | 'system';
+  /** Voice pitch, 0.5 (deep) to 2 (high). Phones with one voice still change sound with this. */
+  voicePitch: number;
+  /** Voice speed, 0.5 (slow) to 2 (fast). */
+  voiceRate: number;
   /** Profile picture as a small image data URL. Empty means show the first letter of the name. */
   avatar: string;
   /** True when the user chose to work offline. Reminder then uses the local helper without internet. */

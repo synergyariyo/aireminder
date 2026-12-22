@@ -740,9 +740,45 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  </label>
  <button
  className="btn btn-ghost"
- onClick={() => speak('Hello! I am Reminder. I will keep you on track with your goals.', { voiceURI: s.voiceURI })}
+ onClick={() => speak('Hello! I am Reminder. I will keep you on track with your goals.', { voiceURI: s.voiceURI, pitch: s.voicePitch, rate: s.voiceRate })}
  >
  Test voice
+ </button>
+ </div>
+
+ <div className="set-row">
+ <label className="field grow">
+ <span>Voice pitch: {s.voicePitch.toFixed(1)}</span>
+ <input
+ type="range"
+ min={0.5}
+ max={2}
+ step={0.1}
+ value={s.voicePitch}
+ onChange={(e) => updateSettings({ voicePitch: Number(e.target.value) })}
+ />
+ <em className="fine">Lower is deeper, higher is brighter. Phones with only one voice still change with this.</em>
+ </label>
+ <button className="btn btn-ghost" onClick={() => speak('This is my voice.', { voiceURI: s.voiceURI, pitch: s.voicePitch, rate: s.voiceRate })}>
+ Test pitch
+ </button>
+ </div>
+
+ <div className="set-row">
+ <label className="field grow">
+ <span>Voice speed: {s.voiceRate.toFixed(1)}×</span>
+ <input
+ type="range"
+ min={0.5}
+ max={2}
+ step={0.1}
+ value={s.voiceRate}
+ onChange={(e) => updateSettings({ voiceRate: Number(e.target.value) })}
+ />
+ <em className="fine">Slower or faster speech. Saved in Cloudflare with your other settings.</em>
+ </label>
+ <button className="btn btn-ghost" onClick={() => speak('This is how fast I speak.', { voiceURI: s.voiceURI, pitch: s.voicePitch, rate: s.voiceRate })}>
+ Test speed
  </button>
  </div>
 

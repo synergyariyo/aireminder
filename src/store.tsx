@@ -34,6 +34,8 @@ const DEFAULT_SETTINGS: Settings = {
  timezone: '',
  speakReplies: true,
  voiceURI: '',
+ voicePitch: 1,
+ voiceRate: 1.02,
  onboarded: false,
  cloud: false,
  hasKey: false,
@@ -284,8 +286,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  'briefingTime',
  'timezone',
  'speakReplies',
- 'voiceURI',
-   'theme',
+  'voiceURI',
+ 'voicePitch',
+ 'voiceRate',
+ 'theme',
   'avatar',
   'offlineMode',
   'themePreset',
@@ -737,7 +741,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  let spokenUpTo = 0;
  const flushSpeech = (upto: number) => {
  const chunk = full.slice(spokenUpTo, upto).trim();
- if (chunk) speakMore(chunk, { voiceURI: settings.voiceURI });
+ if (chunk) speakMore(chunk, { voiceURI: settings.voiceURI, pitch: settings.voicePitch, rate: settings.voiceRate });
  spokenUpTo = upto;
  };
 
@@ -793,7 +797,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         apply((s) => ({ ...s, messages: [...s.messages, msg].slice(-MAX_MESSAGES) }));
         setPopup({ id: uid(), text, auto });
         // Speak the briefing aloud when speech is on. The popup and notification still show.
-        if (settings.speakReplies) speak(text, { voiceURI: settings.voiceURI });
+        if (settings.speakReplies) speak(text, { voiceURI: settings.voiceURI, pitch: settings.voicePitch, rate: settings.voiceRate });
         if (auto) showNotification('AI Reminder: start your day', text, 'briefing');
       } finally {
         briefingRef.current = false;
@@ -843,7 +847,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const body = g.notes ? `${g.notes}` : `It is time for: ${g.title}`;
         showNotification(title, body, `goal-${g.id}`);
         if (s.settings.speakReplies) {
-          speak(`Reminder. It is time for ${g.title}. ${g.notes || ''}`, { voiceURI: s.settings.voiceURI });
+          speak(`Reminder. It is time for ${g.title}. ${g.notes || ''}`, { voiceURI: s.settings.voiceURI, pitch: s.settings.voicePitch, rate: s.settings.voiceRate });
         }
       }
     };
@@ -871,7 +875,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (!stateRef.current.live) return;
       const msg: ChatMessage = { id: uid(), role: 'assistant', content: text, ts: Date.now() };
       apply((s) => ({ ...s, messages: [...s.messages, msg].slice(-MAX_MESSAGES) }));
-      if (s0.settings.speakReplies) speak(text, { voiceURI: s0.settings.voiceURI });
+      if (s0.settings.speakReplies) speak(text, { voiceURI: s0.settings.voiceURI, pitch: s0.settings.voicePitch, rate: s0.settings.voiceRate });
       showNotification('AI Reminder · check-in', text);
     } catch {
       /* skip this check-in */
@@ -919,7 +923,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return;
       }
       apply((s) => ({ ...s, live: true }));
-      speak('Live mode is on. I am listening.', { voiceURI: stateRef.current.settings.voiceURI });
+      speak('Live mode is on. I am listening.', { voiceURI: stateRef.current.settings.voiceURI, pitch: stateRef.current.settings.voicePitch, rate: stateRef.current.settings.voiceRate });
     },
     [apply]
   );

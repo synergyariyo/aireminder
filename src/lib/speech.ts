@@ -42,8 +42,12 @@ export function cleanForSpeech(text: string): string {
 }
 
 export interface SpeakOptions {
-  voiceURI?: string;
-  onEnd?: () => void;
+ voiceURI?: string;
+ /** Voice pitch, 0.5 to 2. Phones with one voice still change sound with this. */
+ pitch?: number;
+ /** Voice speed, 0.5 to 2. */
+ rate?: number;
+ onEnd?: () => void;
 }
 
 /**
@@ -135,8 +139,8 @@ function runUtterance(clean: string, opts: SpeakOptions): void {
  const u = new SpeechSynthesisUtterance(clean);
  const voice = pickVoice(synth.getVoices(), opts.voiceURI);
  if (voice) u.voice = voice;
- u.rate = 1.02;
- u.pitch = 1;
+ u.rate = Math.min(2, Math.max(0.5, opts.rate ?? 1.02));
+ u.pitch = Math.min(2, Math.max(0, opts.pitch ?? 1));
 
  // Some browsers never fire onend (for example when no voice is installed).
  // The watchdog makes sure Live mode starts listening again.

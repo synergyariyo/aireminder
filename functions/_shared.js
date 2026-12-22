@@ -97,6 +97,8 @@ export function cleanSettings(input) {
     timezone: str(s.timezone, 60),
     speakReplies: s.speakReplies !== false,
     voiceURI: str(s.voiceURI, 200),
+ voicePitch: Number.isFinite(Number(s.voicePitch)) ? Math.min(2, Math.max(0, Number(s.voicePitch))) : 1,
+ voiceRate: Number.isFinite(Number(s.voiceRate)) ? Math.min(2, Math.max(0.5, Number(s.voiceRate))) : 1.02,
     theme: s.theme === 'dark' || s.theme === 'light' ? s.theme : 'system',
     avatar: cleanAvatar(s.avatar),
     offlineMode: s.offlineMode === true,
