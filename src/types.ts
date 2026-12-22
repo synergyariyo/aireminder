@@ -37,6 +37,8 @@ export interface Checkin {
   goalId: string;
   /** Local day, format YYYY-MM-DD */
   date: string;
+  /** Exact check-in time in milliseconds. Old check-ins do not have it. */
+  ts?: number;
 }
 
 export interface DocFile {

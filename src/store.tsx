@@ -557,7 +557,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         apply((s) => ({ ...s, checkins: s.checkins.filter((c) => c !== existing) }));
         return 'removed';
       }
-      apply((s) => ({ ...s, checkins: [...s.checkins, { goalId, date: today }] }));
+      apply((s) => ({ ...s, checkins: [...s.checkins, { goalId, date: today, ts: Date.now() }] }));
       return 'added';
     },
     [apply]
@@ -709,7 +709,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  if (already) {
  return `"${goal.title}" is already marked done for now.`;
  }
- apply((s) => ({ ...s, checkins: [...s.checkins, { goalId: goal.id, date: today }] }));
+ apply((s) => ({ ...s, checkins: [...s.checkins, { goalId: goal.id, date: today, ts: Date.now() }] }));
  return `Marked "${goal.title}" as done.`;
         }
         case 'reopen_goal': {

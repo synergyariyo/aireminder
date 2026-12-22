@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { CalendarCheck, Check, Flame, MessageCircle, Plus, Sparkles, Target, TrendingUp } from 'lucide-react';
 import { useStore } from '../store';
-import { activity14, dayStreak, goalProgress, todayItems, weekCheckinCount, weeklyItems } from '../lib/calc';
-import { fmtLongDate, greeting } from '../lib/date';
-import { CADENCE_LABEL, CATEGORY_COLORS } from '../lib/util';
+import { buildReport, dayStreak, goalProgress, todayItems, weekCheckinCount, weeklyItems, type RangeKey } from '../lib/calc';
+import { addDays, dayKey, fmtLongDate, greeting } from '../lib/date';
+import { CADENCE_LABEL, CATEGORY_COLORS, TIME_SLOT_LABEL, goalTimeOfDay } from '../lib/util';
 import type { Category, Goal } from '../types';
 import { GoalModal } from './GoalModal';
 
@@ -14,9 +14,24 @@ const TEMPLATES: { title: string; category: Category; cadence: Goal['cadence'] }
   { title: 'Review business numbers', category: 'Business', cadence: 'weekly' },
 ];
 
+const RANGES: { id: RangeKey; label: string }[] = [
+  { id: '30m', label: 'Last 30 minutes' },
+  { id: '24h', label: 'Last 24 hours' },
+  { id: '7d', label: 'Last 7 days' },
+  { id: '14d', label: 'Last 14 days' },
+  { id: '30d', label: 'Last 30 days' },
+  { id: '1y', label: 'Last 1 year' },
+  { id: '10y', label: 'Last 10 years' },
+  { id: 'all', label: 'Unlimited / All time' },
+  { id: 'custom', label: 'Custom date range' },
+];
+
 export function Dashboard({ onOpenChat }: { onOpenChat: () => void }) {
   const { state, addGoal, toggleCheckin, runBriefing, notify } = useStore();
   const [showAdd, setShowAdd] = useState(false);
+  const [range, setRange] = useState<RangeKey>('14d');
+  const [customStart, setCustomStart] = useState(() => dayKey(addDays(new Date(), -6)));
+  const [customEnd, setCustomEnd] = useState(() => dayKey(new Date()));
 
   const now = new Date();
   const { goals, checkins, settings } = state;
@@ -27,8 +42,8 @@ export function Dashboard({ onOpenChat }: { onOpenChat: () => void }) {
   const streak = dayStreak(checkins, now);
   const weekCount = weekCheckinCount(checkins, now);
   const weekly = weeklyItems(goals, checkins, now);
-  const activity = activity14(checkins, now);
-  const maxAct = Math.max(1, ...activity.map((a) => a.count));
+  const report = buildReport(goals, checkins, now, range, customStart, customEnd);
+  const maxAct = Math.max(1, ...report.buckets.map((a) => a.count));
   const progressList = active
     .map((g) => ({ goal: g, p: goalProgress(g, checkins, now) }))
     .sort((a, b) => b.p.percent - a.p.percent);
@@ -183,7 +198,7 @@ export function Dashboard({ onOpenChat }: { onOpenChat: () => void }) {
                         <span className="task-title">{t.goal.title}</span>
                         <span className="task-meta">
                           <span className="cat-dot" style={{ background: CATEGORY_COLORS[t.goal.category] }} />
-                          {t.goal.category} · {CADENCE_LABEL[t.goal.cadence]}
+                          {TIME_SLOT_LABEL[goalTimeOfDay(t.goal)]} · {t.goal.category} · {CADENCE_LABEL[t.goal.cadence]}
                         </span>
                       </span>
                     </button>
@@ -195,26 +210,71 @@ export function Dashboard({ onOpenChat }: { onOpenChat: () => void }) {
             <section className="card">
               <div className="card-head">
                 <div>
-                  <h3>Last 14 days</h3>
-                  <p className="muted">Check-ins per day</p>
+                  <h3>Today&apos;s forecast &amp; reports</h3>
+                  <p className="muted">Check-ins over the time you pick</p>
                 </div>
                 <span className="card-badge">
                   <TrendingUp size={14} /> {weekCount} this week
                 </span>
               </div>
-              <div className="chart">
-                {activity.map((a) => (
-                  <div key={a.key} className="chart-col" title={`${a.key}: ${a.count} check-in${a.count === 1 ? '' : 's'}`}>
-                    <div className="chart-track">
-                      <div
-                        className={`chart-bar ${a.isToday ? 'is-today' : ''} ${a.count ? '' : 'is-zero'}`}
-                        style={{ height: `${a.count ? Math.max(10, (a.count / maxAct) * 100) : 4}%` }}
-                      />
-                    </div>
-                    <span className={`chart-label ${a.isToday ? 'is-today' : ''}`}>{a.label}</span>
-                  </div>
-                ))}
+
+              <div className="report-controls">
+                <label className="report-field">
+                  <span>Time range</span>
+                  <select value={range} onChange={(e) => setRange(e.target.value as RangeKey)} aria-label="Report time range">
+                    {RANGES.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {range === 'custom' && (
+                  <>
+                    <label className="report-field">
+                      <span>Start date</span>
+                      <input type="date" value={customStart} max={customEnd || undefined} onChange={(e) => setCustomStart(e.target.value)} />
+                    </label>
+                    <label className="report-field">
+                      <span>End date</span>
+                      <input type="date" value={customEnd} min={customStart || undefined} onChange={(e) => setCustomEnd(e.target.value)} />
+                    </label>
+                  </>
+                )}
               </div>
+
+              <div className="report-stats">
+                <div>
+                  <span>Check-ins</span>
+                  <strong>{report.total}</strong>
+                </div>
+                <div>
+                  <span>Active days</span>
+                  <strong>{report.activeDays}</strong>
+                </div>
+                <div className="report-top">
+                  <span>Top goal</span>
+                  <strong>{report.topGoal ? report.topGoal.title : 'None yet'}</strong>
+                </div>
+              </div>
+
+              {report.buckets.length === 0 ? (
+                <p className="empty-note">Pick a start date on or before the end date.</p>
+              ) : (
+                <div className="chart">
+                  {report.buckets.map((a) => (
+                    <div key={a.key} className="chart-col" title={`${a.key}: ${a.count} check-in${a.count === 1 ? '' : 's'}`}>
+                      <div className="chart-track">
+                        <div
+                          className={`chart-bar ${a.isNow ? 'is-today' : ''} ${a.count ? '' : 'is-zero'}`}
+                          style={{ height: `${a.count ? Math.max(10, (a.count / maxAct) * 100) : 4}%` }}
+                        />
+                      </div>
+                      <span className={`chart-label ${a.isNow ? 'is-today' : ''}`}>{a.label}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </section>
           </div>
 

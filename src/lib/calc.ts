@@ -173,11 +173,206 @@ export function todayItems(goals: Goal[], checkins: Checkin[], now: Date = new D
  .filter((g) => !g.archived)
  .filter((g) => g.cadence === 'daily' || ((g.cadence === 'once' || g.cadence === 'custom') && !goalDoneNow(g, checkins, now)))
     .map((g) => ({ goal: g, done: goalDoneNow(g, checkins, now) }));
-  // Show morning goals first, then afternoon, evening and long-term. Order inside a part of the day stays as the user set it.
-  const sorted = [...items].sort(
-    (a, b) => TIME_SLOT_ORDER.indexOf(goalTimeOfDay(a.goal)) - TIME_SLOT_ORDER.indexOf(goalTimeOfDay(b.goal))
-  );
-  return [...sorted.filter((i) => !i.done), ...sorted.filter((i) => i.done)];
+  // Morning first, then afternoon, evening and long-term. Inside a part of the day,
+  // a goal with a reminder time comes in time order. Done goals keep their place.
+  const order = (a: TodayItem, b: TodayItem) => {
+    const bySlot = TIME_SLOT_ORDER.indexOf(goalTimeOfDay(a.goal)) - TIME_SLOT_ORDER.indexOf(goalTimeOfDay(b.goal));
+    if (bySlot !== 0) return bySlot;
+    const ta = a.goal.targetTime || '99:99';
+    const tb = b.goal.targetTime || '99:99';
+    return ta.localeCompare(tb);
+  };
+  return [...items].sort(order);
+}
+
+export type RangeKey = '30m' | '24h' | '7d' | '14d' | '30d' | '1y' | '10y' | 'all' | 'custom';
+
+export interface ReportBucket {
+  key: string;
+  label: string;
+  count: number;
+  isNow: boolean;
+}
+
+export interface ReportData {
+  total: number;
+  activeDays: number;
+  topGoal: { title: string; count: number } | null;
+  buckets: ReportBucket[];
+}
+
+const HOUR_MS = 3600000;
+
+function startOfDay(d: Date): Date {
+  const x = new Date(d);
+  x.setHours(0, 0, 0, 0);
+  return x;
+}
+
+function endOfDay(d: Date): Date {
+  const x = new Date(d);
+  x.setHours(23, 59, 59, 999);
+  return x;
+}
+
+function startOfHour(d: Date): Date {
+  const x = new Date(d);
+  x.setMinutes(0, 0, 0);
+  return x;
+}
+
+function finishReport(goals: Goal[], picked: Checkin[], buckets: ReportBucket[]): ReportData {
+  const activeDays = new Set(picked.map((c) => c.date)).size;
+  const byGoal = new Map<string, number>();
+  for (const c of picked) byGoal.set(c.goalId, (byGoal.get(c.goalId) || 0) + 1);
+  let topGoal: ReportData['topGoal'] = null;
+  let best = 0;
+  for (const [id, count] of byGoal) {
+    if (count > best) {
+      best = count;
+      topGoal = { title: goals.find((g) => g.id === id)?.title || 'Goal', count };
+    }
+  }
+  return { total: picked.length, activeDays, topGoal, buckets };
+}
+
+/** Build a report for the chosen time window: totals, top goal and chart bars. */
+export function buildReport(
+  goals: Goal[],
+  checkins: Checkin[],
+  now: Date,
+  range: RangeKey,
+  customStart?: string,
+  customEnd?: string
+): ReportData {
+  const today = dayKey(now);
+  const nowMs = now.getTime();
+
+  // Short windows use the exact check-in time stamp.
+  if (range === '30m' || range === '24h') {
+    const startMs = nowMs - (range === '30m' ? 30 * 60000 : 24 * HOUR_MS);
+    const picked = checkins.filter((c) => {
+      if (typeof c.ts === 'number') return c.ts >= startMs && c.ts <= nowMs;
+      // Old check-ins have no time stamp. Today always counts for the 24-hour window.
+      return range === '24h' && c.date === today;
+    });
+    const buckets: ReportBucket[] = [];
+    if (range === '30m') {
+      for (let i = 0; i < 6; i++) {
+        const from = nowMs - 30 * 60000 + i * 5 * 60000;
+        const to = from + 5 * 60000;
+        const d = new Date(from);
+        buckets.push({
+          key: `30m-${i}`,
+          label: String(d.getMinutes()).padStart(2, '0'),
+          count: picked.filter((c) => typeof c.ts === 'number' && c.ts >= from && (i === 5 ? c.ts <= to : c.ts < to)).length,
+          isNow: i === 5,
+        });
+      }
+    } else {
+      const lastHour = startOfHour(now);
+      for (let i = 0; i < 24; i++) {
+        const from = lastHour.getTime() - (23 - i) * HOUR_MS;
+        const to = from + HOUR_MS;
+        const d = new Date(from);
+        const isNow = i === 23;
+        buckets.push({
+          key: `24h-${i}`,
+          label: i % 6 === 0 || isNow ? String(d.getHours()).padStart(2, '0') : '',
+          count: picked.filter((c) =>
+            typeof c.ts === 'number' ? c.ts >= from && c.ts <= to : isNow && c.date === today
+          ).length,
+          isNow,
+        });
+      }
+    }
+    return finishReport(goals, picked, buckets);
+  }
+
+  let start: Date | null;
+  let end: Date;
+  if (range === 'custom') {
+    const s = customStart && /^\d{4}-\d{2}-\d{2}$/.test(customStart) ? parseDay(customStart) : null;
+    const e = customEnd && /^\d{4}-\d{2}-\d{2}$/.test(customEnd) ? parseDay(customEnd) : null;
+    start = startOfDay(s || addDays(now, -6));
+    end = endOfDay(e || now);
+    if (dayKey(start) > dayKey(end)) return { total: 0, activeDays: 0, topGoal: null, buckets: [] };
+  } else if (range === '7d') {
+    start = startOfDay(addDays(now, -6));
+    end = endOfDay(now);
+  } else if (range === '14d') {
+    start = startOfDay(addDays(now, -13));
+    end = endOfDay(now);
+  } else if (range === '30d') {
+    start = startOfDay(addDays(now, -29));
+    end = endOfDay(now);
+  } else if (range === '1y') {
+    start = startOfDay(addDays(now, -364));
+    end = endOfDay(now);
+  } else if (range === '10y') {
+    start = startOfDay(addDays(now, -3649));
+    end = endOfDay(now);
+  } else {
+    start = null;
+    end = endOfDay(now);
+  }
+
+  // "All time" starts at the first check-in, or today when there is no history.
+  if (!start) {
+    let first = today;
+    for (const c of checkins) if (c.date < first) first = c.date;
+    start = startOfDay(parseDay(first));
+  }
+
+  const startKey = dayKey(start);
+  const endKey = dayKey(end);
+  const picked = checkins.filter((c) => c.date >= startKey && c.date <= endKey);
+
+  const spanDays = Math.max(1, Math.round((startOfDay(end).getTime() - startOfDay(start).getTime()) / DAY_MS) + 1);
+  const buckets: ReportBucket[] = [];
+
+  if (spanDays <= 31) {
+    const byDate = new Map<string, number>();
+    for (const c of picked) byDate.set(c.date, (byDate.get(c.date) || 0) + 1);
+    for (let d = new Date(start); d.getTime() <= end.getTime(); d = addDays(d, 1)) {
+      const k = dayKey(d);
+      buckets.push({
+        key: k,
+        label: spanDays <= 7 ? d.toLocaleDateString('en-US', { weekday: 'narrow' }) : String(d.getDate()),
+        count: byDate.get(k) || 0,
+        isNow: k === today,
+      });
+    }
+  } else if (spanDays <= 366) {
+    const byMonth = new Map<string, number>();
+    for (const c of picked) byMonth.set(c.date.slice(0, 7), (byMonth.get(c.date.slice(0, 7)) || 0) + 1);
+    const cur = new Date(start.getFullYear(), start.getMonth(), 1);
+    const last = new Date(end.getFullYear(), end.getMonth(), 1);
+    while (cur.getTime() <= last.getTime()) {
+      const k = `${cur.getFullYear()}-${String(cur.getMonth() + 1).padStart(2, '0')}`;
+      buckets.push({
+        key: k,
+        label: cur.toLocaleDateString('en-US', { month: 'short' }),
+        count: byMonth.get(k) || 0,
+        isNow: k === today.slice(0, 7),
+      });
+      cur.setMonth(cur.getMonth() + 1);
+    }
+  } else {
+    const byYear = new Map<string, number>();
+    for (const c of picked) byYear.set(c.date.slice(0, 4), (byYear.get(c.date.slice(0, 4)) || 0) + 1);
+    for (let y = start.getFullYear(); y <= end.getFullYear(); y++) {
+      const k = String(y);
+      buckets.push({
+        key: k,
+        label: k.slice(2),
+        count: byYear.get(k) || 0,
+        isNow: y === now.getFullYear(),
+      });
+    }
+  }
+
+  return finishReport(goals, picked, buckets);
 }
 
 export function weeklyItems(goals: Goal[], checkins: Checkin[], now: Date = new Date()): TodayItem[] {

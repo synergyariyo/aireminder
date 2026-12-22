@@ -41,7 +41,7 @@ export function inferTimeOfDay(title: string, targetTime?: string, cadence?: Cad
   }
   if (/\bsleep\b|\bdinner\b|\bnight\b|\bevening\b|\breview\b|\bplanning\b|\bwind down\b|\bdiscipleship\b|\bsoul winning\b|\beducation\b|\bstudy\b/.test(t)) return 'evening';
   if (/\blunch\b|\bafternoon\b|\bclients?\b|\bbusiness\b|\bnoon\b/.test(t)) return 'afternoon';
-  if (/\bmorning\b|\bwake\b|\bbreakfast\b|\bexercise\b|\bjog\b/.test(t)) return 'morning';
+  if (/\bmorning\b|\bwake\b|\bbreakfast\b|\bexercise\b|\bjog\b|\bbath\b|\bfreshen\b|\bshower\b|\bdevotion/.test(t)) return 'morning';
   return 'morning';
 }
 
