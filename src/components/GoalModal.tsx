@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { X } from 'lucide-react';
-import { CATEGORIES, type Cadence, type Category, type Goal } from '../types';
+import { CATEGORIES, type Cadence, type Category, type Goal, type TimeSlot } from '../types';
 import type { GoalInput } from '../store';
-import { CADENCE_LABEL, CATEGORY_COLORS } from '../lib/util';
+import { CADENCE_LABEL, CATEGORY_COLORS, TIME_SLOT_LABEL, TIME_SLOT_ORDER, inferTimeOfDay } from '../lib/util';
 
 interface Props {
   goal?: Goal;
@@ -20,7 +20,12 @@ export function GoalModal({ goal, onClose, onSave }: Props) {
  const [targetDate, setTargetDate] = useState(goal?.targetDate ?? '');
  const [targetTime, setTargetTime] = useState(goal?.targetTime ?? '');
  const [intervalDays, setIntervalDays] = useState(String(goal?.intervalDays ?? 14));
+ const [timeOfDay, setTimeOfDay] = useState<TimeSlot | ''>(goal?.timeOfDay ?? '');
+ const [slotTouched, setSlotTouched] = useState(!!goal?.timeOfDay);
  const [touched, setTouched] = useState(false);
+
+ // Until the user picks one, the part of the day follows the time and words typed.
+ const slot: TimeSlot = slotTouched && timeOfDay ? timeOfDay : inferTimeOfDay(title || goal?.title || '', targetTime, cadence);
 
  const needsTimer = cadence === 'once' || cadence === 'custom';
  const days = Math.max(1, Math.min(3650, Number(intervalDays) || 1));
@@ -35,6 +40,7 @@ export function GoalModal({ goal, onClose, onSave }: Props) {
  notes: notes.trim() || undefined,
  category,
  cadence,
+ timeOfDay: slot,
  targetDate: targetDate || undefined,
  targetTime: targetTime || undefined,
  intervalDays: cadence === 'custom' ? days : undefined,
@@ -114,6 +120,25 @@ export function GoalModal({ goal, onClose, onSave }: Props) {
               >
                 <span className="cat-dot" style={{ background: CATEGORY_COLORS[c] }} />
                 {c}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="field">
+          <span>Time of day</span>
+          <div className="chips">
+            {TIME_SLOT_ORDER.map((s) => (
+              <button
+                type="button"
+                key={s}
+                className={`chip ${slot === s ? 'active' : ''}`}
+                onClick={() => {
+                  setTimeOfDay(s);
+                  setSlotTouched(true);
+                }}
+              >
+                {TIME_SLOT_LABEL[s]}
               </button>
             ))}
           </div>

@@ -1,5 +1,6 @@
 import type { Checkin, Goal } from '../types';
 import { addDays, dayKey, parseDay, startOfWeek, weekKey } from './date';
+import { TIME_SLOT_ORDER, goalTimeOfDay } from './util';
 
 export interface GoalProgress {
   percent: number;
@@ -172,7 +173,11 @@ export function todayItems(goals: Goal[], checkins: Checkin[], now: Date = new D
  .filter((g) => !g.archived)
  .filter((g) => g.cadence === 'daily' || ((g.cadence === 'once' || g.cadence === 'custom') && !goalDoneNow(g, checkins, now)))
     .map((g) => ({ goal: g, done: goalDoneNow(g, checkins, now) }));
-  return [...items.filter((i) => !i.done), ...items.filter((i) => i.done)];
+  // Show morning goals first, then afternoon, evening and long-term. Order inside a part of the day stays as the user set it.
+  const sorted = [...items].sort(
+    (a, b) => TIME_SLOT_ORDER.indexOf(goalTimeOfDay(a.goal)) - TIME_SLOT_ORDER.indexOf(goalTimeOfDay(b.goal))
+  );
+  return [...sorted.filter((i) => !i.done), ...sorted.filter((i) => i.done)];
 }
 
 export function weeklyItems(goals: Goal[], checkins: Checkin[], now: Date = new Date()): TodayItem[] {

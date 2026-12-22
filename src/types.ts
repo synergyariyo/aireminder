@@ -11,12 +11,17 @@ export interface Milestone {
  done: boolean;
 }
 
+/** Part of the day a goal belongs to. Used to group and order goals. */
+export type TimeSlot = 'morning' | 'afternoon' | 'evening' | 'longterm';
+
 export interface Goal {
  id: string;
  title: string;
  notes?: string;
  category: Category;
  cadence: Cadence;
+ /** Morning, afternoon, evening or long-term. Missing on old goals: it is guessed from the goal. */
+ timeOfDay?: TimeSlot;
  /** Fixed date (YYYY-MM-DD) and time (HH:MM) for this goal, if the user set one. */
  targetDate?: string;
  targetTime?: string;

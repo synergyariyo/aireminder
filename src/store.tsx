@@ -7,15 +7,16 @@ import {
  type ChatMessage,
  type Checkin,
  type DocFile,
- type Goal,
- type Settings,
+   type Goal,
+  type Settings,
+  type TimeSlot,
 } from './types';
 import { dayKey, hhmm } from './lib/date';
 import { goalDoneNow, goalProgress } from './lib/calc';
 import { chatWithAgent, generateBriefing, generateNudge, guessCategory, type ChatTurn, type ToolCtx } from './lib/ai';
 import { getMe, loadCloudData, loadCloudSettings, login as apiLogin, logout as apiLogout, signup as apiSignup, saveCloudData, saveCloudSettings, type AccountUser } from './lib/cloud';
 import { speak, speakMore, stopSpeaking } from './lib/speech';
-import { uid } from './lib/util';
+import { inferTimeOfDay, uid } from './lib/util';
 import { showNotification } from './lib/notify';
 
 const MAX_MESSAGES = 200;
@@ -84,6 +85,7 @@ export interface GoalInput {
  targetDate?: string;
  targetTime?: string;
  intervalDays?: number;
+ timeOfDay?: TimeSlot;
 }
 
 export interface Popup {
@@ -106,6 +108,8 @@ interface StoreValue {
   dismissPopup: () => void;
   addGoal: (input: GoalInput) => Goal;
   updateGoal: (id: string, patch: Partial<Goal>) => void;
+  /** Put these goals in this order, in the places they already hold in the list. */
+  reorderGoals: (ids: string[]) => void;
   archiveGoal: (id: string, archived: boolean) => void;
   removeGoal: (id: string) => void;
   toggleCheckin: (goalId: string) => 'added' | 'removed';
@@ -457,6 +461,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  notes: input.notes?.trim() || undefined,
  category: input.category,
  cadence: input.cadence,
+ timeOfDay: input.timeOfDay || inferTimeOfDay(input.title, input.targetTime, input.cadence),
  targetDate: /^\d{4}-\d{2}-\d{2}$/.test(input.targetDate || '') ? input.targetDate : undefined,
  targetTime: /^\d{2}:\d{2}$/.test(input.targetTime || '') ? input.targetTime : undefined,
  intervalDays: input.cadence === 'custom' ? Math.max(1, Math.min(3650, Number(input.intervalDays) || 7)) : undefined,
@@ -471,6 +476,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const updateGoal = useCallback(
     (id: string, patch: Partial<Goal>) => {
       apply((s) => ({ ...s, goals: s.goals.map((g) => (g.id === id ? { ...g, ...patch } : g)) }));
+    },
+    [apply]
+  );
+
+  const reorderGoals = useCallback(
+    (ids: string[]) => {
+      if (ids.length < 2) return;
+      apply((s) => {
+        const wanted = new Set(ids);
+        const queue = ids.map((id) => s.goals.find((g) => g.id === id)).filter((g): g is Goal => !!g);
+        if (queue.length < 2) return s;
+        let i = 0;
+        return { ...s, goals: s.goals.map((g) => (wanted.has(g.id) ? queue[i++] : g)) };
+      });
     },
     [apply]
   );
@@ -583,12 +602,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             : guessCategory(title);
            const targetDate = /^\d{4}-\d{2}-\d{2}$/.test(String(args.targetDate || '')) ? String(args.targetDate) : undefined;
  const targetTime = /^\d{2}:\d{2}$/.test(String(args.targetTime || '')) ? String(args.targetTime) : undefined;
+ const slots: TimeSlot[] = ['morning', 'afternoon', 'evening', 'longterm'];
+ const timeOfDay: TimeSlot = slots.includes(args.timeOfDay) ? args.timeOfDay : inferTimeOfDay(title, targetTime, cadence);
  const goal: Goal = {
  id: uid(),
  title: title.slice(0, 140),
  notes: args.notes ? String(args.notes).slice(0, 500) : undefined,
  category,
  cadence,
+ timeOfDay,
  targetDate,
  targetTime,
  intervalDays: cadence === 'custom' ? Math.max(1, Math.min(3650, Number(args.intervalDays) || 7)) : undefined,
@@ -941,6 +963,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     dismissPopup: () => setPopup(null),
     addGoal,
     updateGoal,
+    reorderGoals,
     archiveGoal,
     removeGoal,
     toggleCheckin,

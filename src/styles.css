@@ -1063,6 +1063,61 @@ select {
   gap: 16px;
 }
 
+/* Goals grouped by part of the day */
+.reorder-hint {
+  margin: -6px 0 14px;
+}
+
+.time-section {
+  margin-bottom: 24px;
+}
+
+.time-section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.time-section-head h2 {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+  letter-spacing: -0.01em;
+}
+
+.time-section-count {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  background: var(--surface-3);
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+
+.goal-grip {
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+  opacity: 0.55;
+  cursor: grab;
+}
+
+.goal-card.is-dragging {
+  opacity: 0.45;
+}
+
+.goal-card.is-drag-over {
+  outline: 2px dashed #6366f1;
+  outline-offset: 2px;
+}
+
+.goal-tools .icon-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+  pointer-events: none;
+}
+
 .goal-card {
   display: flex;
   flex-direction: column;

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Archive, ArchiveRestore, Check, Mic, MicOff, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowDown, ArrowUp, Check, GripVertical, Mic, MicOff, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { createRecognizer, type Recognizer } from '../lib/speech';
 import { useStore, type GoalInput } from '../store';
 import { goalProgress, milestoneProgress } from '../lib/calc';
-import { CADENCE_LABEL, CADENCE_SPAN, CATEGORY_COLORS } from '../lib/util';
-import type { Cadence, Goal } from '../types';
+import { CADENCE_LABEL, CADENCE_SPAN, CATEGORY_COLORS, TIME_SLOT_LABEL, TIME_SLOT_ORDER, goalTimeOfDay } from '../lib/util';
+import type { Cadence, Goal, TimeSlot } from '../types';
 import { GoalModal } from './GoalModal';
 
 type Filter = 'all' | Cadence | 'archived';
@@ -22,12 +22,14 @@ const FILTERS: { id: Filter; label: string }[] = [
 ];
 
 export function Goals() {
- const { state, addGoal, updateGoal, archiveGoal, removeGoal, toggleCheckin, toggleMilestone, notify } = useStore();
+ const { state, addGoal, updateGoal, reorderGoals, archiveGoal, removeGoal, toggleCheckin, toggleMilestone, notify } = useStore();
  const [filter, setFilter] = useState<Filter>('all');
  const [modal, setModal] = useState<{ open: boolean; goal?: Goal }>({ open: false });
  const [openMilestones, setOpenMilestones] = useState<Record<string, boolean>>({});
  const [query, setQuery] = useState('');
  const [listening, setListening] = useState(false);
+ const [dragId, setDragId] = useState<string | null>(null);
+ const [overId, setOverId] = useState<string | null>(null);
  const recRef = useRef<Recognizer | null>(null);
 
  useEffect(() => () => recRef.current?.stop(), []);
@@ -81,6 +83,41 @@ export function Goals() {
     return filter === 'all' || g.cadence === filter;
   });
 
+  // Active goals grouped by part of the day. Empty sections are hidden.
+  const sections: { slot: TimeSlot; list: Goal[] }[] = TIME_SLOT_ORDER.map((slot) => ({
+    slot,
+    list: shown.filter((g) => !g.archived && goalTimeOfDay(g) === slot),
+  })).filter((s) => s.list.length > 0);
+
+  const archivedShown = shown.filter((g) => g.archived);
+
+  const slotIds = (slot: TimeSlot) => shown.filter((g) => !g.archived && goalTimeOfDay(g) === slot).map((g) => g.id);
+
+  const move = (g: Goal, dir: -1 | 1) => {
+    const ids = slotIds(goalTimeOfDay(g));
+    const i = ids.indexOf(g.id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    reorderGoals(ids);
+  };
+
+  const dropOn = (target: Goal) => {
+    const id = dragId;
+    setDragId(null);
+    setOverId(null);
+    if (!id || id === target.id) return;
+    if (goalTimeOfDay(target) !== goalTimeOfDay(shown.find((g) => g.id === id) || target)) return;
+    const ids = slotIds(goalTimeOfDay(target));
+    const from = ids.indexOf(id);
+    if (from < 0) return;
+    ids.splice(from, 1);
+    const at = ids.indexOf(target.id);
+    if (at < 0) return;
+    ids.splice(at, 0, id);
+    reorderGoals(ids);
+  };
+
   const handleSave = (input: GoalInput, id?: string) => {
      if (id) {
  updateGoal(id, {
@@ -88,6 +125,7 @@ export function Goals() {
  notes: input.notes,
  category: input.category,
  cadence: input.cadence,
+ timeOfDay: input.timeOfDay,
  targetDate: input.targetDate,
  targetTime: input.targetTime,
  intervalDays: input.intervalDays,
@@ -103,6 +141,158 @@ export function Goals() {
   const check = (g: Goal) => {
     const res = toggleCheckin(g.id);
     notify(res === 'added' ? `Done: ${g.title}` : `Marked as not done: ${g.title}`);
+  };
+
+  const renderCard = (g: Goal) => {
+    const p = goalProgress(g, checkins, now);
+    const color = CATEGORY_COLORS[g.category];
+    const ids = g.archived ? [] : slotIds(goalTimeOfDay(g));
+    const pos = ids.indexOf(g.id);
+    const first = pos <= 0;
+    const last = pos < 0 || pos >= ids.length - 1;
+    return (
+      <article
+        key={g.id}
+        className={`card goal-card ${dragId === g.id ? 'is-dragging' : ''} ${overId === g.id ? 'is-drag-over' : ''}`}
+        draggable={!g.archived}
+        onDragStart={(e) => {
+          setDragId(g.id);
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', g.id);
+        }}
+        onDragOver={(e) => {
+          if (!dragId || dragId === g.id) return;
+          const dragged = shown.find((x) => x.id === dragId);
+          if (!dragged || goalTimeOfDay(dragged) !== goalTimeOfDay(g)) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+          if (overId !== g.id) setOverId(g.id);
+        }}
+        onDragLeave={() => setOverId((o) => (o === g.id ? null : o))}
+        onDrop={(e) => {
+          e.preventDefault();
+          dropOn(g);
+        }}
+        onDragEnd={() => {
+          setDragId(null);
+          setOverId(null);
+        }}
+      >
+        <div className="goal-top">
+          <span className="cat-pill" style={{ color, background: `${color}14` }}>
+            <span className="cat-dot" style={{ background: color }} />
+            {g.category}
+          </span>
+          <div className="goal-tools">
+            {!g.archived && (
+              <>
+                <span className="goal-grip" title="Drag to reorder" aria-hidden="true">
+                  <GripVertical size={15} />
+                </span>
+                <button className="icon-btn" title="Move up" aria-label={`Move ${g.title} up`} disabled={first} onClick={() => move(g, -1)}>
+                  <ArrowUp size={15} />
+                </button>
+                <button className="icon-btn" title="Move down" aria-label={`Move ${g.title} down`} disabled={last} onClick={() => move(g, 1)}>
+                  <ArrowDown size={15} />
+                </button>
+                <button className="icon-btn" title="Edit goal" onClick={() => setModal({ open: true, goal: g })}>
+                  <Pencil size={15} />
+                </button>
+                <button
+                  className="icon-btn"
+                  title="Archive goal"
+                  onClick={() => {
+                    archiveGoal(g.id, true);
+                    notify('Goal archived.');
+                  }}
+                >
+                  <Archive size={15} />
+                </button>
+              </>
+            )}
+            {g.archived && (
+              <>
+                <button
+                  className="icon-btn"
+                  title="Restore goal"
+                  onClick={() => {
+                    archiveGoal(g.id, false);
+                    notify('Goal restored.');
+                  }}
+                >
+                  <ArchiveRestore size={15} />
+                </button>
+                <button
+                  className="icon-btn danger"
+                  title="Delete forever"
+                  onClick={() => {
+                    if (window.confirm(`Delete "${g.title}" and its history forever?`)) {
+                      removeGoal(g.id);
+                      notify('Goal deleted.');
+                    }
+                  }}
+                >
+                  <Trash2 size={15} />
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        <h3 className="goal-title">{g.title}</h3>
+        {g.notes && <p className="goal-notes">{g.notes}</p>}
+
+        <div className="goal-progress">
+          <div className="prog-top">
+            <span className="muted small">{CADENCE_LABEL[g.cadence]}</span>
+            <strong className="small">{p.percent}%</strong>
+          </div>
+          <div className="bar">
+            <div className="bar-fill" style={{ width: `${p.percent}%`, background: color }} />
+          </div>
+           <span className="muted small">
+ {g.cadence === 'daily' && `${p.streak} day streak · `}
+ {g.targetDate && `Due ${g.targetDate}${g.targetTime ? ' ' + g.targetTime : ''} · `}
+ {p.total} check-in{p.total === 1 ? '' : 's'} total
+ </span>
+        </div>
+
+         {(g.milestones?.length || 0) > 0 && (
+ <div className="goal-milestones">
+ <button
+ type="button"
+ className="milestones-head"
+ onClick={() => setOpenMilestones((o) => ({ ...o, [g.id]: !o[g.id] }))}
+ >
+ <span className="muted small">Milestones · {milestoneProgress(g).done} of {milestoneProgress(g).total} done</span>
+ <div className="bar slim">
+ <div className="bar-fill" style={{ width: `${milestoneProgress(g).percent}%`, background: color }} />
+ </div>
+ <span className="muted small">{openMilestones[g.id] ? 'Hide' : 'Show'}</span>
+ </button>
+ {openMilestones[g.id] && (
+ <ul className="milestone-list">
+ {g.milestones!.map((m) => (
+ <li key={m.id}>
+ <button type="button" className={`milestone ${m.done ? 'is-done' : ''}`} onClick={() => toggleMilestone(g.id, m.id)}>
+ <span className="milestone-box">{m.done ? <Check size={12} /> : null}</span>
+ {m.title}
+ </button>
+ </li>
+ ))}
+ </ul>
+ )}
+ </div>
+ )}
+
+ {!g.archived && (
+ <button className={`btn btn-block ${p.doneToday ? 'btn-done' : 'btn-soft'}`} onClick={() => check(g)}>
+ <Check size={16} />
+ {p.doneToday ? 'Done' : `Mark done ${CADENCE_SPAN[g.cadence] || 'now'}`}
+ </button>
+ )}
+      </article>
+    );
   };
 
   return (
@@ -177,121 +367,23 @@ export function Goals() {
             )
           )}
         </div>
+      ) : filter === 'archived' ? (
+        <div className="goal-grid">{archivedShown.map(renderCard)}</div>
       ) : (
-        <div className="goal-grid">
-          {shown.map((g) => {
-            const p = goalProgress(g, checkins, now);
-            const color = CATEGORY_COLORS[g.category];
-            return (
-              <article key={g.id} className="card goal-card">
-                <div className="goal-top">
-                  <span className="cat-pill" style={{ color, background: `${color}14` }}>
-                    <span className="cat-dot" style={{ background: color }} />
-                    {g.category}
-                  </span>
-                  <div className="goal-tools">
-                    {!g.archived && (
-                      <>
-                        <button className="icon-btn" title="Edit goal" onClick={() => setModal({ open: true, goal: g })}>
-                          <Pencil size={15} />
-                        </button>
-                        <button
-                          className="icon-btn"
-                          title="Archive goal"
-                          onClick={() => {
-                            archiveGoal(g.id, true);
-                            notify('Goal archived.');
-                          }}
-                        >
-                          <Archive size={15} />
-                        </button>
-                      </>
-                    )}
-                    {g.archived && (
-                      <>
-                        <button
-                          className="icon-btn"
-                          title="Restore goal"
-                          onClick={() => {
-                            archiveGoal(g.id, false);
-                            notify('Goal restored.');
-                          }}
-                        >
-                          <ArchiveRestore size={15} />
-                        </button>
-                        <button
-                          className="icon-btn danger"
-                          title="Delete forever"
-                          onClick={() => {
-                            if (window.confirm(`Delete "${g.title}" and its history forever?`)) {
-                              removeGoal(g.id);
-                              notify('Goal deleted.');
-                            }
-                          }}
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                <h3 className="goal-title">{g.title}</h3>
-                {g.notes && <p className="goal-notes">{g.notes}</p>}
-
-                <div className="goal-progress">
-                  <div className="prog-top">
-                    <span className="muted small">{CADENCE_LABEL[g.cadence]}</span>
-                    <strong className="small">{p.percent}%</strong>
-                  </div>
-                  <div className="bar">
-                    <div className="bar-fill" style={{ width: `${p.percent}%`, background: color }} />
-                  </div>
-                   <span className="muted small">
- {g.cadence === 'daily' && `${p.streak} day streak · `}
- {g.targetDate && `Due ${g.targetDate}${g.targetTime ? ' ' + g.targetTime : ''} · `}
- {p.total} check-in{p.total === 1 ? '' : 's'} total
- </span>
-                </div>
-
-                 {(g.milestones?.length || 0) > 0 && (
- <div className="goal-milestones">
- <button
- type="button"
- className="milestones-head"
- onClick={() => setOpenMilestones((o) => ({ ...o, [g.id]: !o[g.id] }))}
- >
- <span className="muted small">Milestones · {milestoneProgress(g).done} of {milestoneProgress(g).total} done</span>
- <div className="bar slim">
- <div className="bar-fill" style={{ width: `${milestoneProgress(g).percent}%`, background: color }} />
- </div>
- <span className="muted small">{openMilestones[g.id] ? 'Hide' : 'Show'}</span>
- </button>
- {openMilestones[g.id] && (
- <ul className="milestone-list">
- {g.milestones!.map((m) => (
- <li key={m.id}>
- <button type="button" className={`milestone ${m.done ? 'is-done' : ''}`} onClick={() => toggleMilestone(g.id, m.id)}>
- <span className="milestone-box">{m.done ? <Check size={12} /> : null}</span>
- {m.title}
- </button>
- </li>
- ))}
- </ul>
- )}
- </div>
- )}
-
- {!g.archived && (
- <button className={`btn btn-block ${p.doneToday ? 'btn-done' : 'btn-soft'}`} onClick={() => check(g)}>
- <Check size={16} />
- {p.doneToday ? 'Done' : `Mark done ${CADENCE_SPAN[g.cadence] || 'now'}`}
- </button>
- )}
- </article>
-            );
-          })}
-        </div>
+        <>
+          {shown.filter((g) => !g.archived).length > 1 && (
+            <p className="muted small reorder-hint">Drag a card, or use the up and down arrows, to change the order.</p>
+          )}
+          {sections.map(({ slot, list }) => (
+            <section key={slot} className="time-section">
+              <div className="time-section-head">
+                <h2>{TIME_SLOT_LABEL[slot]}</h2>
+                <span className="time-section-count">{list.length}</span>
+              </div>
+              <div className="goal-grid">{list.map(renderCard)}</div>
+            </section>
+          ))}
+        </>
       )}
 
       {modal.open && <GoalModal goal={modal.goal} onClose={() => setModal({ open: false })} onSave={handleSave} />}

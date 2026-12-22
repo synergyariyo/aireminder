@@ -135,6 +135,7 @@ const TOOLS = [
           targetDate: { type: 'string', description: 'Optional fixed date, format YYYY-MM-DD.' },
           targetTime: { type: 'string', description: 'Optional fixed time, format HH:MM (24h).' },
           intervalDays: { type: 'number', description: 'For cadence=custom: repeat every N days.' },
+          timeOfDay: { type: 'string', enum: ['morning', 'afternoon', 'evening', 'longterm'], description: 'Part of the day the goal belongs to. Use longterm for long plans such as 7-year plans.' },
           category: { type: 'string', enum: [...CATEGORIES] },
           notes: { type: 'string', description: 'Optional short note.' },
         },
