@@ -15,6 +15,10 @@ run_worker_first = ["/api/*"]
 binding = "REMINDER_KV"
 id = "6009e4bc96804a4e877d6f16dc438bec"
 
+# Runs every minute so goal reminders can fire even when the app is closed.
+[triggers]
+crons = ["* * * * *"]
+
 # Email Sending / Email Routing: used to send password reset codes.
 # Needs a custom domain (a workers.dev address cannot send email).
 # Set EMAIL_FROM in the Worker variables, for example: noreply@yourdomain.com

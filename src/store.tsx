@@ -13,8 +13,8 @@ import {
 } from './types';
 import { dayKey, hhmm } from './lib/date';
 import { goalDoneNow, goalProgress } from './lib/calc';
-import { chatWithAgent, generateBriefing, generateNudge, guessCategory, type ChatTurn, type ToolCtx } from './lib/ai';
-import { getMe, loadCloudData, loadCloudSettings, login as apiLogin, logout as apiLogout, signup as apiSignup, saveCloudData, saveCloudSettings, type AccountUser } from './lib/cloud';
+import { chatWithAgent, generateBriefing, generateNudge, guessCategory, suggestMilestones, type ChatTurn, type ToolCtx } from './lib/ai';
+import { getMe, loadCloudData, loadCloudSettings, loadMissedReminders, login as apiLogin, logout as apiLogout, signup as apiSignup, saveCloudData, saveCloudSettings, type AccountUser } from './lib/cloud';
 import { speak, speakMore, stopSpeaking } from './lib/speech';
 import { inferTimeOfDay, uid } from './lib/util';
 import { showNotification } from './lib/notify';
@@ -44,10 +44,11 @@ const DEFAULT_SETTINGS: Settings = {
    plan: 'free',
   theme: 'system',
   avatar: '',
-  offlineMode: false,
-  themePreset: 'none',
-  appBg: '',
-  chatBg: '',
+   offlineMode: false,
+ themePreset: 'none',
+ appBg: '',
+ chatBg: '',
+ notifyWhenClosed: false,
 };
 
 function emptyState(settings: Settings = DEFAULT_SETTINGS): AppState {
@@ -117,6 +118,9 @@ interface StoreValue {
   removeGoal: (id: string) => void;
   toggleCheckin: (goalId: string) => 'added' | 'removed';
  toggleMilestone: (goalId: string, milestoneId: string) => void;
+ addMilestone: (goalId: string, title: string) => void;
+ removeMilestone: (goalId: string, milestoneId: string) => void;
+ autoMilestones: (goalId: string) => Promise<void>;
   addDoc: (doc: DocFile) => void;
   removeDoc: (id: string) => void;
   updateSettings: (patch: Partial<Settings>) => void;
@@ -223,6 +227,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  // These settings just came from Cloudflare. The next save will send only fields the user changes.
  savedSettingsRef.current = null;
  remoteUpdatedAtRef.current = data?.updatedAt || 0;
+ // Reminders the server sent while the app was closed: show them now, and speak them if speech is on.
+ void loadMissedReminders().then((list) => {
+ if (!list.length) return;
+ const s = stateRef.current;
+ for (const m of list) {
+ showNotification(`AI Reminder · ${m.title}`, m.notes || 'This reminder came while the app was closed.', `closed-${m.title}`);
+ if (s.settings.speakReplies) {
+ speak(`Reminder. It is time for ${m.title}. ${m.notes || ''}`, {
+ voiceURI: s.settings.voiceURI,
+ pitch: s.settings.voicePitch,
+ rate: s.settings.voiceRate,
+ });
+ }
+ }
+ setPopup({ id: uid(), text: `${list.length} reminder${list.length === 1 ? '' : 's'} came while the app was closed.`, auto: true });
+ }).catch(() => undefined);
  },
  [apply]
  );
@@ -293,6 +313,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   'avatar',
   'offlineMode',
   'themePreset',
+  'notifyWhenClosed',
   'appBg',
   'chatBg',
   'plan',
@@ -587,7 +608,60 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  [apply]
  );
 
-  /* ---------------- Agent tools ---------------- */
+ // Add one milestone by hand. Saves to Cloudflare straight away, like other goal changes.
+ const addMilestone = useCallback(
+ (goalId: string, title: string) => {
+ const clean = title.trim().slice(0, 140);
+ if (!clean) return;
+ apply((s) => ({
+ ...s,
+ goals: s.goals.map((g) =>
+ g.id === goalId ? { ...g, milestones: [...(g.milestones || []), { id: uid(), title: clean, done: false }] } : g
+ ),
+ }));
+ void pushCloudData().catch(() => undefined);
+ },
+ [apply, pushCloudData]
+ );
+
+ // Remove a milestone by hand. Saves to Cloudflare straight away.
+ const removeMilestone = useCallback(
+ (goalId: string, milestoneId: string) => {
+ apply((s) => ({
+ ...s,
+ goals: s.goals.map((g) =>
+ g.id === goalId && g.milestones ? { ...g, milestones: g.milestones.filter((m) => m.id !== milestoneId) } : g
+ ),
+ }));
+ void pushCloudData().catch(() => undefined);
+ },
+ [apply, pushCloudData]
+ );
+
+ // Ask the AI to break this goal into milestones, then save them on the goal.
+ const autoMilestones = useCallback(
+ async (goalId: string) => {
+ const settings = stateRef.current.settings;
+ try {
+ const list = await suggestMilestones(settings, stateRef.current.goals.find((g) => g.id === goalId)?.title || '');
+ apply((s) => ({
+ ...s,
+ goals: s.goals.map((g) =>
+ g.id === goalId
+ ? { ...g, milestones: [...(g.milestones || []), ...list.map((title) => ({ id: uid(), title, done: false }))] }
+ : g
+ ),
+ }));
+ setPopup({ id: uid(), text: `Added ${list.length} milestones to your goal.`, auto: true });
+ } catch (e) {
+ setPopup({ id: uid(), text: e instanceof Error ? e.message : 'The milestones could not be created. Please try again.', auto: true });
+ }
+  void pushCloudData().catch(() => undefined);
+ },
+ [apply, pushCloudData]
+ );
+
+ /* ---------------- Agent tools ---------------- */
 
   const runTool = useCallback(
     (name: string, args: Record<string, any>): string => {
@@ -973,6 +1047,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     removeGoal,
     toggleCheckin,
     toggleMilestone,
+    addMilestone,
+    removeMilestone,
+    autoMilestones,
     addDoc,
     removeDoc,
     updateSettings,

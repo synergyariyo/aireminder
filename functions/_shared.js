@@ -103,6 +103,8 @@ export function cleanSettings(input) {
     avatar: cleanAvatar(s.avatar),
     offlineMode: s.offlineMode === true,
     themePreset: BG_PRESETS.includes(s.themePreset) ? s.themePreset : 'none',
+ // True when the user allowed notifications and wants reminders even with the app closed.
+ notifyWhenClosed: s.notifyWhenClosed === true,
     appBg: cleanImage(s.appBg, 300000),
     chatBg: cleanImage(s.chatBg, 300000),
     updatedAt: Date.now(),

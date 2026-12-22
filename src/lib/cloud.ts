@@ -194,6 +194,7 @@ function cloudSettings(pub: any): Settings {
      theme: pub?.theme === 'dark' || pub?.theme === 'light' ? pub.theme : 'system',
     avatar: typeof pub?.avatar === 'string' ? pub.avatar : '',
     offlineMode: pub?.offlineMode === true,
+ notifyWhenClosed: pub?.notifyWhenClosed === true,
     themePreset: typeof pub?.themePreset === 'string' ? pub.themePreset : 'none',
     appBg: typeof pub?.appBg === 'string' ? pub.appBg : '',
     chatBg: typeof pub?.chatBg === 'string' ? pub.chatBg : '',
@@ -222,6 +223,7 @@ export async function saveCloudSettings(draft: Partial<Settings>): Promise<Setti
     'avatar',
     'offlineMode',
     'themePreset',
+    'notifyWhenClosed',
     'appBg',
     'chatBg',
     'plan',
@@ -273,6 +275,20 @@ export async function loadCloudData(): Promise<CloudData> {
  lastBriefing: typeof j.lastBriefing === 'string' ? j.lastBriefing : null,
  updatedAt: Number(j.updatedAt) || 0,
  };
+}
+
+/** Reminders the server sent while the app was closed. Reading them clears them. */
+export async function loadMissedReminders(): Promise<{ title: string; notes?: string }[]> {
+ try {
+ const res = await call('GET', '/data/missed');
+ const j: any = await res.json().catch(() => null);
+ if (!j || !Array.isArray(j.missed)) return [];
+ return j.missed
+ .filter((m: any) => m && typeof m.title === 'string')
+ .map((m: any) => ({ title: String(m.title).slice(0, 140), notes: m.notes ? String(m.notes).slice(0, 200) : undefined }));
+ } catch {
+ return [];
+ }
 }
 
 /** Save the goals, documents and chat to Cloudflare KV. Returns the server save time. */

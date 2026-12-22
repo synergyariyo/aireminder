@@ -104,6 +104,25 @@ function keepExtras(oldList, cleanList, idKey = 'id') {
  return cleanList.map((rec) => keepExtra(byId.get(idKey === 'id' ? rec.id : `${rec.goalId}|${rec.date}`), rec, idKey));
 }
 
+// GET /api/data/missed -> reminders the server sent while the app was closed. Clears them after reading.
+export async function onRequestMissed(context) {
+ const { request, env } = context;
+ if (!env.REMINDER_KV) return json({ error: NO_KV }, 503);
+ const code = await resolveCode(request, env);
+ if (!code) return json({ error: 'Sign in first.' }, 401);
+ const email = code.replace(/^user:/, '');
+ let list = [];
+ try {
+ const raw = await env.REMINDER_KV.get('missed:' + email);
+ list = raw ? JSON.parse(raw) : [];
+ if (raw) await env.REMINDER_KV.delete('missed:' + email);
+ } catch {
+ list = [];
+ }
+ if (!Array.isArray(list)) list = [];
+ return json({ missed: list });
+}
+
 // PUT /api/data -> save goals, check-ins, documents and chat to Cloudflare KV
 export async function onRequestPut(context) {
  const { request, env } = context;

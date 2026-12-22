@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Archive, ArchiveRestore, ArrowDown, ArrowUp, Check, GripVertical, Mic, MicOff, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+ import { Archive, ArchiveRestore, ArrowDown, ArrowUp, Check, GripVertical, Mic, MicOff, Pencil, Plus, Search, Sparkles, Trash2, X } from 'lucide-react';
 import { createRecognizer, type Recognizer } from '../lib/speech';
 import { useStore, type GoalInput } from '../store';
 import { goalProgress, milestoneProgress } from '../lib/calc';
@@ -22,10 +22,12 @@ const FILTERS: { id: Filter; label: string }[] = [
 ];
 
 export function Goals() {
- const { state, addGoal, updateGoal, reorderGoals, archiveGoal, removeGoal, toggleCheckin, toggleMilestone, notify } = useStore();
+ const { state, addGoal, updateGoal, reorderGoals, archiveGoal, removeGoal, toggleCheckin, toggleMilestone, addMilestone, removeMilestone, autoMilestones, notify } = useStore();
  const [filter, setFilter] = useState<Filter>('all');
  const [modal, setModal] = useState<{ open: boolean; goal?: Goal }>({ open: false });
  const [openMilestones, setOpenMilestones] = useState<Record<string, boolean>>({});
+ const [newMilestone, setNewMilestone] = useState<Record<string, string>>({});
+ const [busyMilestone, setBusyMilestone] = useState<string | null>(null);
  const [query, setQuery] = useState('');
  const [listening, setListening] = useState(false);
  const [dragId, setDragId] = useState<string | null>(null);
@@ -271,16 +273,73 @@ export function Goals() {
  <span className="muted small">{openMilestones[g.id] ? 'Hide' : 'Show'}</span>
  </button>
  {openMilestones[g.id] && (
+ <>
  <ul className="milestone-list">
  {g.milestones!.map((m) => (
- <li key={m.id}>
+ <li key={m.id} className="milestone-row">
  <button type="button" className={`milestone ${m.done ? 'is-done' : ''}`} onClick={() => toggleMilestone(g.id, m.id)}>
  <span className="milestone-box">{m.done ? <Check size={12} /> : null}</span>
  {m.title}
  </button>
+ <button
+ type="button"
+ className="icon-btn milestone-del"
+ title="Remove milestone"
+ onClick={() => {
+ if (window.confirm(`Remove the milestone "${m.title}"?`)) removeMilestone(g.id, m.id);
+ }}
+ >
+ <X size={12} />
+ </button>
  </li>
  ))}
+ <li className="milestone-add">
+ <input
+ className="input"
+ placeholder="Add a milestone…"
+ value={newMilestone[g.id] || ''}
+ onChange={(e) => setNewMilestone((v) => ({ ...v, [g.id]: e.target.value }))}
+ onKeyDown={(e) => {
+ if (e.key === 'Enter') {
+ const t = (newMilestone[g.id] || '').trim();
+ if (t) {
+ addMilestone(g.id, t);
+ setNewMilestone((v) => ({ ...v, [g.id]: '' }));
+ }
+ }
+ }}
+ />
+ <button
+ type="button"
+ className="btn btn-soft"
+ onClick={() => {
+ const t = (newMilestone[g.id] || '').trim();
+ if (!t) return;
+ addMilestone(g.id, t);
+ setNewMilestone((v) => ({ ...v, [g.id]: '' }));
+ }}
+ >
+ Add
+ </button>
+ </li>
  </ul>
+ <button
+ type="button"
+ className="btn btn-soft milestone-auto"
+ disabled={busyMilestone !== null}
+ onClick={async () => {
+ setBusyMilestone(g.id);
+ try {
+ await autoMilestones(g.id);
+ } finally {
+ setBusyMilestone(null);
+ }
+ }}
+ >
+ <Sparkles size={13} />
+ {busyMilestone === g.id ? 'Breaking it down…' : 'Break into milestones with AI'}
+ </button>
+ </>
  )}
  </div>
  )}

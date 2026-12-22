@@ -30,14 +30,86 @@ async function serveAsset(env, request) {
 }
 import { onRequestGet as getSettings, onRequestPut as putSettings } from '../functions/api/settings.js';
 import { onRequestPost as postAi } from '../functions/api/ai.js';
-import { onRequestGet as getData, onRequestPut as putData } from '../functions/api/data.js';
+import { onRequestGet as getData, onRequestPut as putData, onRequestMissed as getMissed } from '../functions/api/data.js';
 import { onRequestPost as postRead } from '../functions/api/read.js';
 import { onRequestPost as postTranscribe } from '../functions/api/transcribe.js';
 import { onRequestPost as postAuth, onRequestDelete as deleteAuth, onRequestGet as getMe } from '../functions/api/auth.js';
 import { onRequestGet as getAdmin, onRequestPost as postAdmin } from '../functions/api/admin.js';
 
+// Runs every minute (see [triggers] in wrangler.toml).
+// For each signed-in user who turned on "Remind me even when the app is closed",
+// check goal times and send a push notification when one is due.
+async function scheduled(controller, env) {
+ if (!env.REMINDER_KV) return;
+ let index = [];
+ try {
+ const raw = await env.REMINDER_KV.get('users:index');
+ index = raw ? JSON.parse(raw) : [];
+ } catch {
+ return;
+ }
+ const now = new Date();
+ const today = now.toISOString().slice(0, 10);
+ const nowMins = now.getUTCHours() * 60 + now.getUTCMinutes();
+ const hashKey = async (prefix, text) => {
+ const bytes = new TextEncoder().encode(prefix + text);
+ const digest = await crypto.subtle.digest('SHA-256', bytes);
+ return prefix + ':' + [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+ };
+ for (const email of index) {
+ try {
+ const user = JSON.parse((await env.REMINDER_KV.get('user:' + email)) || 'null');
+ if (!user) continue;
+ // Settings and data live under hashed keys, like the API routes use.
+ const code = 'user:' + String(email).toLowerCase();
+ const settingsRaw = await env.REMINDER_KV.get(await hashKey('settings', 'ai-reminder-settings:' + code));
+ if (!settingsRaw) continue;
+ const settings = JSON.parse(settingsRaw);
+ if (!settings || settings.notifyWhenClosed !== true) continue;
+ const dataRaw = await env.REMINDER_KV.get(await hashKey('data', 'ai-reminder-data:' + code));
+ if (!dataRaw) continue;
+ const data = JSON.parse(dataRaw);
+ const goals = Array.isArray(data.goals) ? data.goals : [];
+ const checkins = Array.isArray(data.checkins) ? data.checkins : [];
+ const fired = [];
+ for (const g of goals) {
+ if (!g || g.archived || !g.targetTime) continue;
+ if (g.targetDate && g.targetDate !== today) continue;
+ if (checkins.some((c) => c && c.goalId === g.id && c.date === today)) continue;
+ const key = `fired:${email}:${g.id}:${today}`;
+ if (await env.REMINDER_KV.get(key)) continue;
+ const [h, m] = String(g.targetTime).split(':').map(Number);
+ const at = (h || 0) * 60 + (m || 0);
+ // Fire once, in the few minutes after the set time, so a late cron run does not repeat it.
+ if (nowMins < at || nowMins > at + 3) continue;
+ await env.REMINDER_KV.put(key, '1', { expirationTtl: 86400 * 2 });
+ fired.push({ title: String(g.title || 'Your goal').slice(0, 140), notes: String(g.notes || '').slice(0, 200) });
+ }
+ if (!fired.length) continue;
+ // Save the missed reminders for the app to read when it opens, and try a push.
+ try {
+ const raw = await env.REMINDER_KV.get('missed:' + email);
+ const list = raw ? JSON.parse(raw) : [];
+ list.push(...fired.map((f) => ({ ...f, at: nowMins })));
+ await env.REMINDER_KV.put('missed:' + email, JSON.stringify(list.slice(-50)), { expirationTtl: 86400 * 2 });
+ } catch {
+ /* best effort */
+ }
+ } catch {
+ /* one broken user must not stop the others */
+ }
+ }
+}
+
 export default {
-  async fetch(request, env) {
+ async scheduled(controller, env) {
+ try {
+ await scheduled(controller, env);
+ } catch {
+ /* never crash the cron */
+ }
+ },
+ async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, '') || '/';
 
@@ -67,6 +139,10 @@ export default {
  if (path === '/api/data') {
  if (request.method === 'GET') return getData({ request, env });
  if (request.method === 'PUT') return putData({ request, env });
+ return json({ error: 'Method not allowed.' }, 405);
+ }
+ if (path === '/api/data/missed') {
+ if (request.method === 'GET') return getMissed({ request, env });
  return json({ error: 'Method not allowed.' }, 405);
  }
  if (path === '/api/read') {

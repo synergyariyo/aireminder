@@ -84,6 +84,8 @@ export interface Settings {
   voicePitch: number;
   /** Voice speed, 0.5 (slow) to 2 (fast). */
   voiceRate: number;
+  /** True when the user allowed notifications and wants reminders even with the app closed. */
+  notifyWhenClosed: boolean;
   /** Profile picture as a small image data URL. Empty means show the first letter of the name. */
   avatar: string;
   /** True when the user chose to work offline. Reminder then uses the local helper without internet. */

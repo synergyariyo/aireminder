@@ -829,8 +829,27 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  {perm === 'granted' ? 'Notifications are on' : perm === 'unsupported' ? 'Not supported here' : 'Enable notifications'}
  </button>
  </div>
+ <div className="set-row">
+ <label className="field grow">
+ <span>Remind me even when the app is closed</span>
+ </label>
+ <button
+ className={`switch ${s.notifyWhenClosed && perm === 'granted' ? 'on' : ''}`}
+ role="switch"
+ aria-checked={s.notifyWhenClosed && perm === 'granted'}
+ aria-label="Remind me even when the app is closed"
+ disabled={perm !== 'granted'}
+ onClick={() => {
+ const next = !s.notifyWhenClosed;
+ updateSettings({ notifyWhenClosed: next });
+ notify(next ? 'Reminders will also come when the app is closed.' : 'Reminders will come only while the app is open.');
+ }}
+ >
+ <span />
+ </button>
+ </div>
  <p className="fine">
- Reminders work while AI Reminder is open in a tab or installed as an app. On a phone, use “Add to Home Screen” so it behaves like an app.
+ Reminders work while AI Reminder is open in a tab or installed as an app. With “Remind me even when the app is closed” on, the server checks your goals and sends a notification at the goal time, even with the app closed. On a phone, use “Add to Home Screen” so it behaves like an app.
  </p>
  </section>
 

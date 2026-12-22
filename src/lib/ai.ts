@@ -537,6 +537,31 @@ export async function testConnection(draft: ConnectionDraft): Promise<{ ok: bool
 /* ---------------- Live mode check-ins ---------------- */
 
 /** A short accountability question for live mode. */
+/**
+ * Break one goal into milestones with the AI. Returns plain milestone titles, first to last.
+ * Throws when the AI cannot be reached, so the caller can show an error.
+ */
+export async function suggestMilestones(settings: Settings, goalTitle: string): Promise<string[]> {
+ if (!isOnline(settings)) throw new Error('Milestone breakdown needs internet.');
+ if (!settings.model.trim()) throw new Error('Add an AI model name in Settings first.');
+ const data = await callChat(settings, {
+ model: settings.model.trim(),
+ messages: [
+ { role: 'user', content: `Break this goal into small milestones, ordered from first to last. One milestone per line. No numbers, no dashes, no extra text. Goal: "${goalTitle}".` },
+ ],
+ temperature: 0.6,
+ max_tokens: 300,
+ });
+ const content = String(data?.choices?.[0]?.message?.content || '').trim();
+ const list = content
+ .split('\n')
+ .map((l) => l.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').trim())
+ .filter((l) => l && l.length <= 140)
+ .slice(0, 30);
+ if (!list.length) throw new Error('The AI did not return any milestones. Please try again.');
+ return list;
+}
+
 export async function generateNudge(settings: Settings, ctx: ToolCtx): Promise<string> {
   if (isOnline(settings) && settings.model.trim()) {
     try {
