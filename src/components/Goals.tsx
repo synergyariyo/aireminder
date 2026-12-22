@@ -296,8 +296,8 @@ export function Goals() {
   };
 
   return (
-    <div className="page">
-      <div className="page-head">
+    <div className="page goals-page">
+      <div className="page-head goals-head">
         <div>
           <p className="eyebrow">Your plan</p>
           <h1>Goals</h1>

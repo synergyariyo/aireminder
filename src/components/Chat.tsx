@@ -12,7 +12,7 @@ import type { DocFile } from '../types';
 const SUGGESTIONS = ['Start my day', 'What are my goals?', 'How am I doing?', 'Add goal: exercise for 30 minutes every day'];
 
 export function Chat() {
- const { state, sendMessage, isBusy, clearChat, setLive, notify, addDoc } = useStore();
+ const { state, sendMessage, isBusy, clearChat, notify, addDoc } = useStore();
  const [input, setInput] = useState('');
  const [listening, setListening] = useState(false);
  const recRef = useRef<Recognizer | null>(null);
@@ -185,7 +185,7 @@ export function Chat() {
 
   return (
     <div className="page chat-page">
-      <div className="page-head">
+      <div className="page-head chat-head">
         <div>
           <p className="eyebrow">AI agent</p>
           <h1>Chat with Reminder</h1>
@@ -195,16 +195,13 @@ export function Chat() {
             <span className="dot" />
             {online ? `Online · ${state.settings.model}` : offlineLabel}
           </span>
-           <button className="btn btn-soft" onClick={() => setLive(true)}>
- <Mic size={16} /> Live mode
- </button>
- {speaking && (
- <button className="btn btn-ghost" onClick={stopSpeaking} title="Stop the voice">
- <VolumeX size={16} /> Stop voice
- </button>
- )}
-          <button className="btn btn-ghost" onClick={clearChat} disabled={!state.messages.length}>
-            <Eraser size={16} /> Clear
+          {speaking && (
+            <button className="btn btn-ghost" onClick={stopSpeaking} title="Stop the voice">
+              <VolumeX size={16} /> Stop voice
+            </button>
+          )}
+          <button className="icon-btn" onClick={clearChat} disabled={!state.messages.length} title="Clear chat" aria-label="Clear chat">
+            <Eraser size={17} />
           </button>
         </div>
       </div>

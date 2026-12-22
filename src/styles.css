@@ -2778,3 +2778,69 @@ body {
   letter-spacing: 0.08em;
   font-weight: 700;
 }
+
+/* ---------------- Compact phone headers ---------------- */
+/* Keep the goals search box and the chat high on the screen. */
+.chat-head h1 {
+  background: linear-gradient(90deg, var(--text), var(--primary), var(--text));
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: chatTitleFlow 7s linear infinite;
+}
+
+@keyframes chatTitleFlow {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-head h1 { animation: none; }
+}
+
+@media (max-width: 900px) {
+  .goals-head,
+  .chat-head {
+    align-items: flex-start;
+    flex-wrap: nowrap;
+    gap: 10px;
+  }
+
+  .goals-head .head-actions,
+  .chat-head .head-actions {
+    width: auto;
+    flex-shrink: 0;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .goals-head .head-actions .btn,
+  .chat-head .head-actions .btn {
+    flex: none;
+    white-space: nowrap;
+    padding: 9px 12px;
+    font-size: 13px;
+  }
+
+  .chat-head h1 { font-size: 20px; }
+  .chat-head .icon-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+  }
+  .chat-head .icon-btn:disabled { opacity: 0.4; }
+
+  .chat-card {
+    height: calc(100dvh - 246px);
+  }
+}
+
+@media (max-width: 520px) {
+  .goals-head .sub,
+  .chat-head .status-pill { display: none; }
+
+  .chat-head h1 { font-size: 18px; }
+}
