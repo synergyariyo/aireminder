@@ -71,6 +71,9 @@ export function LiveOverlay() {
   const [canFloat] = useState(() => pipSupported());
   const recRef = useRef<Recognizer | null>(null);
   const pipRef = useRef<PipState | null>(null);
+  // Words the AI said a moment ago. Used to throw away speech that is only the AI's own voice
+  // coming back through the microphone, so the app never sends it as if the user said it.
+  const spokenRef = useRef<string>('');
   const [notifyPerm, setNotifyPerm] = useState<NotifyPermission>(notifyPermission());
   const msgs = state.messages;
   const latest = msgs[msgs.length - 1];
@@ -100,9 +103,18 @@ export function LiveOverlay() {
  onFinal: (text) => {
  const t = text.trim();
  if (!t) return;
- // Ignore the AI's own voice coming back through the microphone.
- const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
- if (isSpeaking() && recentSpoken() && norm(recentSpoken()).includes(norm(t))) return;
+ // Ignore the AI's own voice coming back through the microphone. It is not the user,
+ // so it must never be sent as a message.
+ const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+ const heard = norm(t);
+ if (!heard) return;
+ const echoed = [spokenRef.current, recentSpoken()].some((src) => {
+ const n = norm(src || '');
+ if (!n) return false;
+ // The transcript is a piece of the AI voice, or the AI voice is a piece of the transcript.
+ return n.includes(heard) || (heard.length > 20 && heard.includes(n));
+ });
+ if (echoed) return;
  // The user is speaking: pause the voice at once and listen.
  if (isSpeaking()) stopSpeaking();
  void sendMessage(t);
@@ -130,6 +142,7 @@ export function LiveOverlay() {
  };
  }
  const off = onSpeakingChange((s) => {
+ if (!s) spokenRef.current = recentSpoken();
  setSpeaking(s);
  });
  // Keep listening even while the AI speaks, so the user can interrupt it.
