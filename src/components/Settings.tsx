@@ -4,7 +4,7 @@ import { useStore } from '../store';
 import { changePassword, makeBackupCodes, saveCloudSettings, setRecovery } from '../lib/cloud';
 import { THEME_PRESETS } from '../lib/themes';
 import { getVoices, sortedVoices, speak } from '../lib/speech';
-import { notifyPermission, requestNotifyPermission, showNotification, type NotifyPermission } from '../lib/notify';
+import { notifyPermission, requestNotifyPermission, savePushSubscription, showNotification, type NotifyPermission } from '../lib/notify';
 import { dayKey } from '../lib/date';
 
 const MAX_AVATAR_CHARS = 120000;
@@ -294,7 +294,9 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  const p = await requestNotifyPermission();
  setPerm(p);
  if (p === 'granted') {
- notify('Notifications are on.');
+ // Save this device for push, so reminders arrive even when the app is closed.
+ const saved = await savePushSubscription();
+ notify(saved ? 'Notifications are on. Reminders will come even when the app is closed.' : 'Notifications are on.');
  showNotification('AI Reminder', 'Notifications are on. I will send your briefing at your set time.');
  } else if (p === 'denied') {
  notify('Notifications are blocked. Allow them in your browser settings.');
@@ -839,9 +841,10 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  aria-checked={s.notifyWhenClosed && perm === 'granted'}
  aria-label="Remind me even when the app is closed"
  disabled={perm !== 'granted'}
- onClick={() => {
+ onClick={async () => {
  const next = !s.notifyWhenClosed;
  updateSettings({ notifyWhenClosed: next });
+ if (next) await savePushSubscription();
  notify(next ? 'Reminders will also come when the app is closed.' : 'Reminders will come only while the app is open.');
  }}
  >

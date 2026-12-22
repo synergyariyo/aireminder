@@ -1,5 +1,5 @@
 // Simple service worker for AI Reminder. Lets the app install on phones and laptops.
-const CACHE = 'ai-reminder-v8';
+const CACHE = 'ai-reminder-v9';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => {
@@ -23,6 +23,29 @@ self.addEventListener('fetch', (event) => {
 });
 
 self.addEventListener('notificationclick', (event) => {
-  event.notification.close();
-  event.waitUntil(self.clients.matchAll({ type: 'window' }).then((list) => (list[0] ? list[0].focus() : self.clients.openWindow('/'))));
+ event.notification.close();
+ event.waitUntil(self.clients.matchAll({ type: 'window' }).then((list) => (list[0] ? list[0].focus() : self.clients.openWindow('/'))));
+});
+
+// Push notifications sent by the server. They show even when the app is closed.
+self.addEventListener('push', (event) => {
+ let data = {};
+ try {
+ data = event.data ? event.data.json() : {};
+ } catch {
+ data = {};
+ }
+ const title = typeof data.title === 'string' && data.title ? data.title : 'AI Reminder';
+ const body = typeof data.body === 'string' ? data.body : 'It is time for your goal.';
+ const tag = typeof data.tag === 'string' ? data.tag : 'ai-reminder';
+ event.waitUntil(
+ self.registration.showNotification(title, {
+ body: body.slice(0, 240),
+ icon: '/icon.png',
+ badge: '/icon.png',
+ tag,
+ renotify: true,
+ vibrate: [160, 80, 160],
+ })
+ );
 });

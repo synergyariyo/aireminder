@@ -18,6 +18,32 @@ export async function requestNotifyPermission(): Promise<NotifyPermission> {
   }
 }
 
+/** Save this device for push notifications, so reminders arrive even when the app is closed.
+ * Call after the user allows notifications. Returns true when this device is saved. */
+export async function savePushSubscription(): Promise<boolean> {
+ try {
+ if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return false;
+ if (Notification.permission !== 'granted') return false;
+ const reg = await navigator.serviceWorker.getRegistration();
+ if (!reg) return false;
+ const keyRes = await fetch('/api/push/key');
+ if (!keyRes.ok) return false;
+ const { key } = (await keyRes.json()) as { key?: string };
+ if (!key) return false;
+ const keyBytes = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+ let sub = await reg.pushManager.getSubscription();
+ if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes });
+ const res = await fetch('/api/push', {
+ method: 'POST',
+ headers: { 'Content-Type': 'application/json' },
+ body: JSON.stringify({ subscription: sub.toJSON() }),
+ });
+ return res.ok;
+ } catch {
+ return false;
+ }
+}
+
 export function showNotification(title: string, body: string, tag = 'ai-reminder'): void {
  if (!notificationSupported() || Notification.permission !== 'granted') return;
  const opts: NotificationOptions & { vibrate?: number[] } = {

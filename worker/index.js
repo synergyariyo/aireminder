@@ -35,10 +35,14 @@ import { onRequestPost as postRead } from '../functions/api/read.js';
 import { onRequestPost as postTranscribe } from '../functions/api/transcribe.js';
 import { onRequestPost as postAuth, onRequestDelete as deleteAuth, onRequestGet as getMe } from '../functions/api/auth.js';
 import { onRequestGet as getAdmin, onRequestPost as postAdmin } from '../functions/api/admin.js';
+import { onRequestGet as getPush, onRequestPost as postPush } from '../functions/api/push.js';
+import { sendPush, vapidPublicKey } from './pushlib.js';
 
 // Runs every minute (see [triggers] in wrangler.toml).
-// For each signed-in user who turned on "Remind me even when the app is closed",
-// check goal times and send a push notification when one is due.
+// For each signed-in user who turned on "Remind me even when the app is closed":
+// - if a goal's time has come (in the user's own timezone) and the goal is not done today,
+// send a real push notification to every device the user saved,
+// - and store it as a missed reminder so the app can show and speak it when it opens.
 async function scheduled(controller, env) {
  if (!env.REMINDER_KV) return;
  let index = [];
@@ -49,8 +53,6 @@ async function scheduled(controller, env) {
  return;
  }
  const now = new Date();
- const today = now.toISOString().slice(0, 10);
- const nowMins = now.getUTCHours() * 60 + now.getUTCMinutes();
  const hashKey = async (prefix, text) => {
  const bytes = new TextEncoder().encode(prefix + text);
  const digest = await crypto.subtle.digest('SHA-256', bytes);
@@ -58,9 +60,6 @@ async function scheduled(controller, env) {
  };
  for (const email of index) {
  try {
- const user = JSON.parse((await env.REMINDER_KV.get('user:' + email)) || 'null');
- if (!user) continue;
- // Settings and data live under hashed keys, like the API routes use.
  const code = 'user:' + String(email).toLowerCase();
  const settingsRaw = await env.REMINDER_KV.get(await hashKey('settings', 'ai-reminder-settings:' + code));
  if (!settingsRaw) continue;
@@ -71,6 +70,18 @@ async function scheduled(controller, env) {
  const data = JSON.parse(dataRaw);
  const goals = Array.isArray(data.goals) ? data.goals : [];
  const checkins = Array.isArray(data.checkins) ? data.checkins : [];
+ // Work in the user's own timezone, so a 9:00 PM goal fires at 9:00 PM for them.
+ const tzName = typeof settings.timezone === 'string' ? settings.timezone.trim() : '';
+ let userNow = now;
+ if (tzName) {
+ try {
+ userNow = new Date(now.toLocaleString('en-US', { timeZone: tzName }));
+ } catch {
+ userNow = now;
+ }
+ }
+ const today = `${userNow.getFullYear()}-${String(userNow.getMonth() + 1).padStart(2, '0')}-${String(userNow.getDate()).padStart(2, '0')}`;
+ const nowMins = userNow.getHours() * 60 + userNow.getMinutes();
  const fired = [];
  for (const g of goals) {
  if (!g || g.archived || !g.targetTime) continue;
@@ -83,14 +94,33 @@ async function scheduled(controller, env) {
  // Fire once, in the few minutes after the set time, so a late cron run does not repeat it.
  if (nowMins < at || nowMins > at + 3) continue;
  await env.REMINDER_KV.put(key, '1', { expirationTtl: 86400 * 2 });
- fired.push({ title: String(g.title || 'Your goal').slice(0, 140), notes: String(g.notes || '').slice(0, 200) });
+ fired.push({ id: String(g.id || ''), title: String(g.title || 'Your goal').slice(0, 140), notes: String(g.notes || '').slice(0, 200) });
  }
  if (!fired.length) continue;
- // Save the missed reminders for the app to read when it opens, and try a push.
+ // 1) Real push notifications to every saved device (works when the app is closed).
+ let subs = [];
+ try {
+ const raw = await env.REMINDER_KV.get('pushsubs:' + email);
+ subs = raw ? JSON.parse(raw) : [];
+ if (!Array.isArray(subs)) subs = [];
+ } catch {
+ subs = [];
+ }
+ for (const g of fired) {
+ const payload = { title: `AI Reminder \u00b7 ${g.title}`, body: g.notes || `It is time for: ${g.title}`, tag: `goal-${g.id}` };
+ for (const s of subs) {
+ try {
+ await sendPush(s, payload);
+ } catch {
+ /* one bad device must not stop the others */
+ }
+ }
+ }
+ // 2) Save the missed reminders so the app can show and speak them when it opens.
  try {
  const raw = await env.REMINDER_KV.get('missed:' + email);
  const list = raw ? JSON.parse(raw) : [];
- list.push(...fired.map((f) => ({ ...f, at: nowMins })));
+ list.push(...fired.map((f) => ({ title: f.title, notes: f.notes, at: nowMins })));
  await env.REMINDER_KV.put('missed:' + email, JSON.stringify(list.slice(-50)), { expirationTtl: 86400 * 2 });
  } catch {
  /* best effort */
@@ -143,6 +173,15 @@ export default {
  }
  if (path === '/api/data/missed') {
  if (request.method === 'GET') return getMissed({ request, env });
+ return json({ error: 'Method not allowed.' }, 405);
+ }
+ if (path === '/api/push') {
+ if (request.method === 'GET') return getPush({ request, env });
+ if (request.method === 'POST') return postPush({ request, env });
+ return json({ error: 'Method not allowed.' }, 405);
+ }
+ if (path === '/api/push/key') {
+ if (request.method === 'GET') return json({ key: vapidPublicKey() });
  return json({ error: 'Method not allowed.' }, 405);
  }
  if (path === '/api/read') {

@@ -17,7 +17,7 @@ import { chatWithAgent, generateBriefing, generateNudge, guessCategory, suggestM
 import { getMe, loadCloudData, loadCloudSettings, loadMissedReminders, login as apiLogin, logout as apiLogout, signup as apiSignup, saveCloudData, saveCloudSettings, type AccountUser } from './lib/cloud';
 import { speak, speakMore, stopSpeaking } from './lib/speech';
 import { inferTimeOfDay, uid } from './lib/util';
-import { showNotification } from './lib/notify';
+import { notifyPermission, savePushSubscription, showNotification } from './lib/notify';
 
 const MAX_MESSAGES = 200;
 const MAX_DOC_TOTAL = 100000;
@@ -227,6 +227,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  // These settings just came from Cloudflare. The next save will send only fields the user changes.
  savedSettingsRef.current = null;
  remoteUpdatedAtRef.current = data?.updatedAt || 0;
+ // Keep this device saved for push, so reminders arrive even when the app is closed.
+ if (freshSettings?.notifyWhenClosed && notifyPermission() === 'granted') void savePushSubscription();
  // Reminders the server sent while the app was closed: show them now, and speak them if speech is on.
  void loadMissedReminders().then((list) => {
  if (!list.length) return;
