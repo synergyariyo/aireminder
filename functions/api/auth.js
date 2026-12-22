@@ -99,11 +99,6 @@ export async function onRequestPost(context) {
  } catch (err) {
  // Never show a raw 500 to the user. Log-free friendly message instead.
  console.error('auth error:', err && err.message);
- // TEMP DEBUG: reveal the failing step until the cause is found.
- const debug = new URL(context.request.url).searchParams.get('debug');
- if (debug === 'owner123') {
- return json({ error: 'Something went wrong on our side. Please try again in a minute.', debug: String((err && err.stack) || err).slice(0, 500) }, 500);
- }
  return json({ error: 'Something went wrong on our side. Please try again in a minute.' }, 500);
  }
 }

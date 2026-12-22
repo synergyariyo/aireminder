@@ -132,7 +132,9 @@ export function randomHex(byteLength) {
  return toHex(bytes);
 }
 
-export const PASSWORD_ITERATIONS = 210000;
+// Cloudflare Workers reject PBKDF2 with more than 100000 iterations (NotSupportedError).
+// 100000 is the strongest count the runtime allows, so every password save works.
+export const PASSWORD_ITERATIONS = 100000;
 
 /** Old accounts were saved with 60000 rounds. New saves use the stronger count. */
 export const OLD_PASSWORD_ITERATIONS = 60000;
