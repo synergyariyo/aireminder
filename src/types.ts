@@ -3,7 +3,7 @@ export type Cadence = 'daily' | 'weekly' | 'monthly' | 'yearly' | 'every10years'
 export const CATEGORIES = ['Business', 'Health', 'Faith', 'Learning', 'Finance', 'Personal'] as const;
 export type Category = (typeof CATEGORIES)[number];
 
-export type Tab = 'dashboard' | 'goals' | 'chat' | 'docs' | 'settings' | 'admin';
+export type Tab = 'dashboard' | 'goals' | 'rewards' | 'chat' | 'docs' | 'settings' | 'admin';
 
 export interface Milestone {
  id: string;
@@ -100,14 +100,40 @@ export interface Settings {
   chatBg: string;
 }
 
+export interface RewardClaim {
+  id: string;
+  title: string;
+  cost: number;
+  code: string;
+  ts: number;
+}
+
+/** Points and coins are worked out from the check-ins. These fields hold what the user did. */
+export interface Rewards {
+  /** Extra points from weekly bonuses. */
+  bonusPoints: number;
+  /** Coins used on real rewards. */
+  coinsSpent: number;
+  /** Badges already celebrated. */
+  seenBadges: string[];
+  /** Highest rank index already celebrated. */
+  seenRank: number;
+  /** Week keys where the weekly bonus was claimed. */
+  claimedWeeks: string[];
+  /** Last day the "all goals done" party showed. */
+  lastDailyWin: string;
+  claims: RewardClaim[];
+}
+
 export interface AppState {
- goals: Goal[];
- checkins: Checkin[];
- docs: DocFile[];
- messages: ChatMessage[];
- settings: Settings;
- live: boolean;
- lastBriefing: string | null;
+  goals: Goal[];
+  checkins: Checkin[];
+  docs: DocFile[];
+  messages: ChatMessage[];
+  settings: Settings;
+  rewards: Rewards;
+  live: boolean;
+  lastBriefing: string | null;
 }
 
 export type SiteRoute = 'home' | 'about' | 'pricing' | 'trial' | 'faq' | 'news' | 'login' | 'signup' | 'app';

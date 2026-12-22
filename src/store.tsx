@@ -8,11 +8,13 @@ import {
  type Checkin,
  type DocFile,
    type Goal,
+  type Rewards,
   type Settings,
   type TimeSlot,
 } from './types';
 import { dayKey, hhmm } from './lib/date';
-import { goalDoneNow, goalProgress } from './lib/calc';
+import { goalDoneNow, goalProgress, todayItems } from './lib/calc';
+import { PERKS, WEEKLY_BONUS_POINTS, emptyRewards, normalizeRewards, pickVerse, rewardStats, weeklyProgress } from './lib/rewards';
 import { chatWithAgent, generateBriefing, generateNudge, guessCategory, suggestMilestones, type ChatTurn, type ToolCtx } from './lib/ai';
 import { getMe, loadCloudData, loadCloudSettings, loadMissedReminders, login as apiLogin, logout as apiLogout, signup as apiSignup, saveCloudData, saveCloudSettings, type AccountUser } from './lib/cloud';
 import { speak, speakMore, stopSpeaking } from './lib/speech';
@@ -58,6 +60,7 @@ function emptyState(settings: Settings = DEFAULT_SETTINGS): AppState {
     docs: [],
     messages: [],
     settings: { ...settings },
+    rewards: emptyRewards(),
     live: false,
     lastBriefing: null,
   };
@@ -74,9 +77,10 @@ function mergeState(input: any): AppState {
  goals: Array.isArray(input.goals) ? input.goals : [],
  checkins: Array.isArray(input.checkins) ? input.checkins : [],
  docs: Array.isArray(input.docs) ? input.docs : [],
- messages: Array.isArray(input.messages) ? input.messages.slice(-MAX_MESSAGES) : [],
- settings,
- live: !!input.live,
+     messages: Array.isArray(input.messages) ? input.messages.slice(-MAX_MESSAGES) : [],
+    settings,
+    rewards: normalizeRewards(input.rewards),
+    live: !!input.live,
  lastBriefing: typeof input.lastBriefing === 'string' ? input.lastBriefing : null,
  };
 }
@@ -98,6 +102,14 @@ export interface Popup {
   auto: boolean;
 }
 
+export interface Celebration {
+  id: string;
+  kind: 'badge' | 'rank' | 'weekly' | 'daily' | 'perk';
+  title: string;
+  message: string;
+  verse: string;
+}
+
 interface StoreValue {
  state: AppState;
  user: AccountUser | null;
@@ -107,9 +119,13 @@ interface StoreValue {
  signOut: () => Promise<void>;
  isBusy: boolean;
   popup: Popup | null;
+  celebration: Celebration | null;
   toast: string | null;
   notify: (msg: string) => void;
   dismissPopup: () => void;
+  dismissCelebration: () => void;
+  claimWeeklyBonus: () => void;
+  claimPerk: (perkId: string) => void;
   addGoal: (input: GoalInput) => Goal;
   updateGoal: (id: string, patch: Partial<Goal>) => void;
   /** Put these goals in this order, in the places they already hold in the list. */
@@ -176,6 +192,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  const busyRef = useRef(false);
  const briefingRef = useRef(false);
  const [popup, setPopup] = useState<Popup | null>(null);
+ const [celebration, setCelebration] = useState<Celebration | null>(null);
  const [toast, setToast] = useState<string | null>(null);
  const toastTimer = useRef<number | undefined>(undefined);
  const pushTimer = useRef<number | undefined>(undefined);
@@ -213,6 +230,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  checkins: (data?.checkins as Checkin[]) || [],
  docs: (data?.docs as DocFile[]) || [],
  messages: (data?.messages as ChatMessage[]) || [],
+ rewards: normalizeRewards(data?.rewards),
  lastBriefing: data?.lastBriefing ?? null,
  settings: {
  ...DEFAULT_SETTINGS,
@@ -351,6 +369,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         checkins: cur.checkins,
         docs: cur.docs,
         messages: cur.messages,
+        rewards: cur.rewards,
         lastBriefing: cur.lastBriefing,
       });
       remoteUpdatedAtRef.current = Math.max(remoteUpdatedAtRef.current, updatedAt || 0);
@@ -388,6 +407,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           checkins: (data.checkins as Checkin[]) || [],
           docs: (data.docs as DocFile[]) || [],
           messages: (data.messages as ChatMessage[]) || [],
+          rewards: normalizeRewards(data.rewards),
           lastBriefing: data.lastBriefing ?? null,
         }));
       } catch {
@@ -441,7 +461,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  void pushCloudData().catch(() => undefined);
  }, 350);
  return () => window.clearTimeout(pushTimer.current);
- }, [state.goals, state.checkins, state.docs, state.messages, state.lastBriefing, state.settings.cloud, pushCloudData]);
+ }, [state.goals, state.checkins, state.docs, state.messages, state.rewards, state.lastBriefing, state.settings.cloud, pushCloudData]);
 
   // Apply the chosen theme to the page. 'system' follows the phone/desktop setting.
  useEffect(() => {
@@ -540,6 +560,118 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [apply]
   );
 
+  /* ---------------- Rewards ---------------- */
+
+  // Show a party pop-up when the user earns a badge, a new rank or finishes all goals for today.
+  const celebrateWin = useCallback(
+    (next: AppState) => {
+      const now = new Date();
+      const rewards = next.rewards;
+      const stats = rewardStats(next.checkins, rewards, now);
+      const fresh = stats.badges.filter((b) => b.earned && !rewards.seenBadges.includes(b.badge.id));
+      const rankUp = stats.rankIndex > rewards.seenRank;
+      if (fresh.length || rankUp) {
+        const top = fresh.length ? fresh[fresh.length - 1].badge : null;
+        const patch: Partial<Rewards> = {};
+        if (fresh.length) patch.seenBadges = [...rewards.seenBadges, ...fresh.map((b) => b.badge.id)];
+        if (rankUp) patch.seenRank = stats.rankIndex;
+        if (rankUp) {
+          setCelebration({
+            id: uid(),
+            kind: 'rank',
+            title: `New rank: ${stats.rank.name}!`,
+            message: top ? `You also earned the ${top.days}-day badge: ${top.name}.` : stats.rank.blurb,
+            verse: top ? top.verse : pickVerse(),
+          });
+        } else if (top) {
+          setCelebration({
+            id: uid(),
+            kind: 'badge',
+            title: `${top.days}-day streak!`,
+            message: `You earned the ${top.name} badge. Keep the fire alive.`,
+            verse: top.verse,
+          });
+        }
+        apply((s) => ({ ...s, rewards: { ...s.rewards, ...patch } }));
+        return;
+      }
+      const today = dayKey(now);
+      if (rewards.lastDailyWin === today) return;
+      const items = todayItems(next.goals, next.checkins, now);
+      if (items.length > 0 && items.every((i) => i.done)) {
+        setCelebration({
+          id: uid(),
+          kind: 'daily',
+          title: 'All goals done today!',
+          message: 'You finished every goal for today. That is a win.',
+          verse: pickVerse(),
+        });
+        apply((s) => ({ ...s, rewards: { ...s.rewards, lastDailyWin: today } }));
+      }
+    },
+    [apply]
+  );
+
+  // Claim the weekly bonus when 90% or more of this week's goals are done.
+  const claimWeeklyBonus = useCallback(() => {
+    const s = stateRef.current;
+    const wp = weeklyProgress(s.goals, s.checkins, s.rewards, new Date());
+    if (!wp.eligible) {
+      notify('Reach 90% this week to get the bonus.');
+      return;
+    }
+    if (wp.claimed) return;
+    apply((st) => ({
+      ...st,
+      rewards: {
+        ...st.rewards,
+        bonusPoints: st.rewards.bonusPoints + WEEKLY_BONUS_POINTS,
+        claimedWeeks: [...st.rewards.claimedWeeks, wp.weekKey],
+      },
+    }));
+    setCelebration({
+      id: uid(),
+      kind: 'weekly',
+      title: 'Weekly bonus claimed!',
+      message: `You finished ${wp.percent}% of your goals this week. +${WEEKLY_BONUS_POINTS} points.`,
+      verse: pickVerse(),
+    });
+    void pushCloudData().catch(() => undefined);
+  }, [apply, notify, pushCloudData]);
+
+  // Spend coins on a real reward and get a code to show.
+  const claimPerk = useCallback(
+    (perkId: string) => {
+      const s = stateRef.current;
+      const perk = PERKS.find((p) => p.id === perkId);
+      if (!perk) return;
+      const stats = rewardStats(s.checkins, s.rewards, new Date());
+      if (stats.coins < perk.cost) {
+        const need = perk.cost - stats.coins;
+        notify(`You need ${need} more coin${need === 1 ? '' : 's'} for this reward.`);
+        return;
+      }
+      const code = `${perk.prefix}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+      apply((st) => ({
+        ...st,
+        rewards: {
+          ...st.rewards,
+          coinsSpent: st.rewards.coinsSpent + perk.cost,
+          claims: [{ id: uid(), title: perk.title, cost: perk.cost, code, ts: Date.now() }, ...st.rewards.claims].slice(0, 100),
+        },
+      }));
+      setCelebration({
+        id: uid(),
+        kind: 'perk',
+        title: `Reward claimed: ${perk.title}`,
+        message: `Your code is ${code}. Show it to the admin or our partner to use it.`,
+        verse: pickVerse(),
+      });
+      void pushCloudData().catch(() => undefined);
+    },
+    [apply, notify, pushCloudData]
+  );
+
   const toggleCheckin = useCallback(
     (goalId: string): 'added' | 'removed' => {
       const now = new Date();
@@ -558,9 +690,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return 'removed';
       }
       apply((s) => ({ ...s, checkins: [...s.checkins, { goalId, date: today, ts: Date.now() }] }));
+      celebrateWin(stateRef.current);
       return 'added';
     },
-    [apply]
+    [apply, celebrateWin]
   );
 
   /* ---------------- Documents ---------------- */
@@ -709,8 +842,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  if (already) {
  return `"${goal.title}" is already marked done for now.`;
  }
- apply((s) => ({ ...s, checkins: [...s.checkins, { goalId: goal.id, date: today, ts: Date.now() }] }));
- return `Marked "${goal.title}" as done.`;
+             apply((s) => ({ ...s, checkins: [...s.checkins, { goalId: goal.id, date: today, ts: Date.now() }] }));
+            celebrateWin(stateRef.current);
+            return `Marked "${goal.title}" as done.`;
         }
         case 'reopen_goal': {
           const q = String(args.title || '').trim();
@@ -786,7 +920,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           return `Unknown tool: ${name}`;
       }
     },
-    [apply]
+    [apply, celebrateWin]
   );
 
   const buildCtx = useCallback((): ToolCtx => {
@@ -1039,9 +1173,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  signOut,
  isBusy,
     popup,
+    celebration,
     toast,
     notify,
     dismissPopup: () => setPopup(null),
+    dismissCelebration: () => setCelebration(null),
+    claimWeeklyBonus,
+    claimPerk,
     addGoal,
     updateGoal,
     reorderGoals,

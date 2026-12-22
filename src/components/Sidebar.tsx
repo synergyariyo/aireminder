@@ -1,9 +1,10 @@
-import { FileText, LayoutDashboard, MessageCircle, Mic, Settings as SettingsIcon, ShieldCheck, Sparkles, Square, Target, type LucideIcon } from 'lucide-react';
+import { FileText, LayoutDashboard, MessageCircle, Mic, Settings as SettingsIcon, ShieldCheck, Sparkles, Square, Target, Trophy, type LucideIcon } from 'lucide-react';
 import type { Tab } from '../types';
 
 export const NAV_ITEMS: { id: Tab; label: string; short: string; icon: LucideIcon; adminOnly?: boolean }[] = [
  { id: 'dashboard', label: 'Dashboard', short: 'Home', icon: LayoutDashboard },
  { id: 'goals', label: 'Goals', short: 'Goals', icon: Target },
+ { id: 'rewards', label: 'Rewards', short: 'Rewards', icon: Trophy },
  { id: 'chat', label: 'Chat', short: 'Chat', icon: MessageCircle },
  { id: 'docs', label: 'Documents', short: 'Docs', icon: FileText },
  { id: 'settings', label: 'Settings', short: 'Settings', icon: SettingsIcon },

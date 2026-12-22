@@ -3,6 +3,7 @@ import { Bell, Camera, ChevronLeft, Download, Image as ImageIcon, KeyRound, Lock
 import { useStore } from '../store';
 import { changePassword, makeBackupCodes, saveCloudSettings, setRecovery } from '../lib/cloud';
 import { THEME_PRESETS } from '../lib/themes';
+import { RANKS, THEME_RANKS, rewardStats } from '../lib/rewards';
 import { getVoices, sortedVoices, speak } from '../lib/speech';
 import { notifyPermission, requestNotifyPermission, savePushSubscription, showNotification, type NotifyPermission } from '../lib/notify';
 import { dayKey } from '../lib/date';
@@ -90,6 +91,12 @@ const TIMEZONES: { value: string; label: string }[] = [
 export function SettingsPage({ onBack }: { onBack: () => void }) {
  const { state, user, updateSettings, importData, resetAll, notify, signOut } = useStore();
  const s = state.settings;
+ const rewardInfo = rewardStats(state.checkins, state.rewards, new Date());
+ const themeLock = (id: string): string => {
+ const need = THEME_RANKS[id];
+ if (need === undefined || rewardInfo.rankIndex >= need) return '';
+ return RANKS[need]?.name || 'a higher rank';
+ };
 
  const [name, setName] = useState(s.name);
  const [ownKeyOpen, setOwnKeyOpen] = useState(false);
@@ -227,6 +234,11 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
 
  /** Built-in background scene. Pure CSS, so it uses no storage and works offline. */
  const choosePreset = (id: string) => {
+ const lock = themeLock(id);
+ if (lock) {
+ notify(`This theme unlocks when you reach the ${lock} rank. Keep going!`);
+ return;
+ }
  updateSettings({ themePreset: id });
  void saveCloudSettings({ themePreset: id }).catch(() => undefined);
  };
@@ -634,11 +646,15 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  <button
  key={p.id}
  type="button"
- className={`theme-preset ${(s.themePreset || 'none') === p.id ? 'is-active' : ''}`}
+ className={`theme-preset ${(s.themePreset || 'none') === p.id ? 'is-active' : ''} ${themeLock(p.id) ? 'is-locked' : ''}`}
  onClick={() => choosePreset(p.id)}
+ title={themeLock(p.id) ? `Unlocks at the ${themeLock(p.id)} rank` : p.name}
  >
  <span className="theme-swatch" style={{ background: p.swatch }} />
- <span className="theme-name">{p.name}</span>
+ <span className="theme-name">
+ {p.name}
+ {themeLock(p.id) ? ` · ${themeLock(p.id)}` : ''}
+ </span>
  </button>
  ))}
  </div>

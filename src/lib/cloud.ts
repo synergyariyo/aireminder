@@ -257,6 +257,7 @@ export interface CloudData {
  checkins: any[];
  docs: any[];
  messages: any[];
+ rewards: any;
  lastBriefing: string | null;
  updatedAt: number;
 }
@@ -272,6 +273,7 @@ export async function loadCloudData(): Promise<CloudData> {
  checkins: Array.isArray(j.checkins) ? j.checkins : [],
  docs: Array.isArray(j.docs) ? j.docs : [],
  messages: Array.isArray(j.messages) ? j.messages : [],
+ rewards: j.rewards || null,
  lastBriefing: typeof j.lastBriefing === 'string' ? j.lastBriefing : null,
  updatedAt: Number(j.updatedAt) || 0,
  };

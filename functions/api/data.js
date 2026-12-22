@@ -55,7 +55,30 @@ function cleanCheckins(input) {
  return input.slice(-3000).map((c) => ({
  goalId: String(c?.goalId || '').slice(0, 40),
  date: String(c?.date || '').slice(0, 10),
+ ...(Number(c?.ts) > 0 ? { ts: Math.floor(Number(c.ts)) } : {}),
  })).filter((c) => c.goalId && /^\d{4}-\d{2}-\d{2}$/.test(c.date));
+}
+
+function cleanRewards(input) {
+ const base = { bonusPoints: 0, coinsSpent: 0, seenBadges: [], seenRank: 0, claimedWeeks: [], lastDailyWin: '', claims: [] };
+ if (!input || typeof input !== 'object') return base;
+ return {
+ bonusPoints: Math.max(0, Math.floor(Number(input.bonusPoints) || 0)),
+ coinsSpent: Math.max(0, Math.floor(Number(input.coinsSpent) || 0)),
+ seenBadges: Array.isArray(input.seenBadges) ? input.seenBadges.slice(0, 50).map((x) => String(x).slice(0, 40)) : [],
+ seenRank: Math.max(0, Math.floor(Number(input.seenRank) || 0)),
+ claimedWeeks: Array.isArray(input.claimedWeeks) ? input.claimedWeeks.slice(-200).map((x) => String(x).slice(0, 20)) : [],
+ lastDailyWin: String(input.lastDailyWin || '').slice(0, 10),
+ claims: Array.isArray(input.claims)
+ ? input.claims.slice(0, 100).map((c) => ({
+ id: String(c?.id || '').slice(0, 40),
+ title: String(c?.title || '').slice(0, 120),
+ cost: Math.max(0, Math.floor(Number(c?.cost) || 0)),
+ code: String(c?.code || '').slice(0, 40),
+ ts: Number(c?.ts) || Date.now(),
+ })).filter((c) => c.id)
+ : [],
+ };
 }
 
 // GET /api/data -> load goals, check-ins, documents and chat from Cloudflare KV
@@ -66,7 +89,7 @@ export async function onRequestGet(context) {
  if (!code) return json({ error: 'Sign in first.' }, 401);
  const raw = await env.REMINDER_KV.get(await dataKey(code));
  if (!raw) {
- return json({ empty: true, goals: [], checkins: [], docs: [], messages: [], lastBriefing: null });
+ return json({ empty: true, goals: [], checkins: [], docs: [], messages: [], rewards: cleanRewards(null), lastBriefing: null });
  }
  try {
  const data = JSON.parse(raw);
@@ -76,6 +99,7 @@ export async function onRequestGet(context) {
  checkins: cleanCheckins(data.checkins),
  docs: cleanDocs(data.docs),
  messages: cleanMessages(data.messages),
+ rewards: cleanRewards(data.rewards),
  lastBriefing: typeof data.lastBriefing === 'string' ? data.lastBriefing : null,
  updatedAt: data.updatedAt || 0,
  });
@@ -154,6 +178,8 @@ export async function onRequestPut(context) {
  checkins: keepExtras(old?.checkins, cleanCheckins(body.checkins), 'pair'),
  docs: keepExtras(old?.docs, cleanDocs(body.docs), 'id'),
  messages: keepExtras(old?.messages, cleanMessages(body.messages), 'id'),
+ // An older app version does not send rewards. Keep the saved ones in that case.
+ rewards: body.rewards === undefined ? cleanRewards(old?.rewards) : cleanRewards(body.rewards),
  lastBriefing: typeof body.lastBriefing === 'string' ? body.lastBriefing : null,
  updatedAt,
  });
