@@ -6,7 +6,7 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
  const [rows, setRows] = useState<AdminUserRow[]>([]);
  const [requests, setRequests] = useState<AdminPasswordRequest[]>([]);
  const [codes, setCodes] = useState<Record<string, string>>({});
- const [shared, setShared] = useState<{ apiBaseUrl: string; hasKey: boolean; model: string; proModel: string } | null>(null);
+ const [shared, setShared] = useState<{ apiBaseUrl: string; hasKey: boolean; keyPreview?: string; model: string; proModel: string } | null>(null);
  const [base, setBase] = useState('');
  const [key, setKey] = useState('');
  const [model, setModel] = useState('brewkeg-nano');
@@ -134,12 +134,17 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
  </span>
  <div>
  <h3>Shared AI connection</h3>
- <p className="muted">This key powers every user who did not connect their own key. Users never see it.</p>
+ <p className="muted">This key powers every user who did not connect their own key. Users never see the key itself, only that it is active.</p>
  </div>
  <span className={`status-pill ${shared?.hasKey ? 'is-online' : ''}`}>
  <span className="dot" />
- {shared?.hasKey ? 'Key is set' : 'No key yet'}
+ {shared?.hasKey ? 'Key is active for all users' : 'No key yet'}
  </span>
+ {shared?.hasKey && shared.keyPreview && (
+ <p className="fine" style={{ margin: '4px 0 0' }}>
+ Saved key (hidden): <code className="reset-code">{shared.keyPreview}</code>
+ </p>
+ )}
  </div>
  <div className="set-grid">
  <label className="field">

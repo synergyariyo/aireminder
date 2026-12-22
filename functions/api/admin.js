@@ -1,5 +1,6 @@
 import {
  dataKey,
+ getSharedConfig,
  getSessionEmail,
  getUserByEmail,
  hashPassword,
@@ -10,6 +11,27 @@ import {
  revokeUserSessions,
  storageKey,
 } from '../_shared.js';
+
+// The shared key is a stable part of the site. Saving a new one must not change this list.
+const BG_PRESETS = [
+ 'none', 'aurora', 'sunset', 'ocean', 'forest', 'blossom', 'midnight', 'lavender', 'ember', 'mint', 'rose', 'slate', 'sand', 'candy',
+];
+const MODEL_RE = /^[A-Za-z0-9._\-]{1,60}$/;
+const URL_RE = /^https:\/\//i;
+
+/** Hide the shared key: only a short preview and a status are shown. */
+async function sharedStatus(env) {
+ const s = await getSharedConfig(env);
+ if (!s || !s.apiKey || !s.apiBaseUrl) return null;
+ const key = String(s.apiKey);
+ return {
+ apiBaseUrl: s.apiBaseUrl,
+ hasKey: true,
+ keyPreview: `${key.slice(0, 3)}${'•'.repeat(6)}${key.slice(-3)}`,
+ model: s.model || '',
+ proModel: s.proModel || '',
+ };
+}
 
 const NO_KV = 'Cloudflare storage is not set up yet. Bind the REMINDER_KV namespace.';
 
@@ -49,16 +71,7 @@ export async function onRequestGet(context) {
  lastLogin: u.lastLogin || 0,
  });
  }
- let shared = null;
- try {
- const raw = await env.REMINDER_KV.get('admin:shared');
- if (raw) {
- const s = JSON.parse(raw);
- shared = { apiBaseUrl: s.apiBaseUrl || '', hasKey: !!s.apiKey, model: s.model || '', proModel: s.proModel || '' };
- }
- } catch {
- shared = null;
- }
+ const shared = await sharedStatus(env);
  // Users who asked for a password reset. The admin makes a one-time code for them.
  let passwordRequests = [];
  try {
@@ -100,6 +113,11 @@ export async function onRequestPost(context) {
  const action = String(body?.action || '');
  const target = String(body?.email || '').trim().toLowerCase();
 
+ if (action === 'themes') {
+ // List the background themes every account can pick from. Fixed for all users, all time.
+ return json({ presets: BG_PRESETS });
+ }
+
  if (action === 'role' || action === 'plan') {
  if (!target) return json({ error: 'Add the user email.' }, 400);
  const user = await getUserByEmail(env, target);
@@ -114,6 +132,7 @@ export async function onRequestPost(context) {
  }
 
  if (action === 'sharedKey') {
+ // The shared key is saved once and keeps working for every user, through all future updates.
  const apiBaseUrl = String(body?.apiBaseUrl || '').trim().replace(/\/+$/, '');
  const apiKey = String(body?.apiKey || '').trim();
  const model = String(body?.model || '').trim().slice(0, 60);
@@ -125,7 +144,15 @@ export async function onRequestPost(context) {
  } catch {
  old = null;
  }
- if (!apiBaseUrl) return json({ error: 'Add the API base URL.' }, 400);
+ if (!apiBaseUrl || !URL_RE.test(apiBaseUrl)) {
+ return json({ error: 'Add the API base URL (it must start with https://).' }, 400);
+ }
+ if (!apiKey && !(old && old.apiKey)) {
+ return json({ error: 'Add the API key first.' }, 400);
+ }
+ for (const m of [model, proModel]) {
+ if (m && !MODEL_RE.test(m)) return json({ error: 'Model names may only contain letters, numbers, dots, dashes and underscores.' }, 400);
+ }
  // An empty key keeps the key already saved.
  await env.REMINDER_KV.put(
  'admin:shared',

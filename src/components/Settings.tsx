@@ -93,6 +93,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
 
  const [name, setName] = useState(s.name);
  const [ownKeyOpen, setOwnKeyOpen] = useState(false);
+ const [allThemes, setAllThemes] = useState(false);
  const [ownBase, setOwnBase] = useState(s.apiBaseUrl);
  const [ownKeyInput, setOwnKeyInput] = useState('');
  const [savingKey, setSavingKey] = useState(false);
@@ -268,7 +269,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  setSavingKey(true);
  try {
  const saved = await saveCloudSettings({ apiBaseUrl: base, apiKey: key });
- updateSettings({ ...s, apiBaseUrl: saved.apiBaseUrl, apiKey: '', hasKey: saved.hasKey, ownKey: true });
+ updateSettings({ ...s, apiBaseUrl: saved.apiBaseUrl, apiKey: '', hasKey: saved.hasKey, ownKey: true, sharedKey: !!saved.sharedKey });
  setOwnKeyInput('');
  setOwnKeyOpen(false);
  notify('Your own API key is connected. It powers your AI.');
@@ -486,6 +487,32 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  </div>
  </div>
 
+ {s.ownKey ? (
+ <div className="set-row" style={{ marginBottom: 10 }}>
+ <span className="status-pill is-online">
+ <span className="dot" />
+ Own API key connected
+ </span>
+ <p className="fine" style={{ margin: 0 }}>
+ Your own key powers your AI. The shared key stays for everyone else.
+ </p>
+ <div className="set-actions">
+ <button className="btn btn-ghost" onClick={() => void removeOwnKey()}>Remove own key</button>
+ </div>
+ </div>
+ ) : s.sharedKey ? (
+ <div className="set-row" style={{ marginBottom: 10 }}>
+ <span className="status-pill is-online">
+ <span className="dot" />
+ Shared AI key active (••••••••)
+ </span>
+ <p className="fine" style={{ margin: 0 }}>
+ The shared key is set up and powers Reminder for every user. It stays active through all future updates. Your key is not shown here, because you use the shared key.
+ </p>
+ </div>
+ ) : null}
+
+ {!s.ownKey && !s.sharedKey && (
  <div className="model-cards">
  <button type="button" className={`model-card ${s.model === 'reminder-pro' ? '' : 'is-active'}`} onClick={() => chooseModel('reminder-1.0')}>
  <strong>Reminder 1.0</strong>
@@ -498,6 +525,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  {s.model === 'reminder-pro' && <em className="fine">Current</em>}
  </button>
  </div>
+ )}
 
  <div className="own-key">
  {!ownKeyOpen ? (
@@ -600,7 +628,7 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  </div>
  <p className="fine">Pick a built-in scene. It changes the app and chat background in light and dark mode, and works offline.</p>
  <div className="theme-presets" role="group" aria-label="Background themes">
- {THEME_PRESETS.map((p) => (
+ {(allThemes ? THEME_PRESETS : THEME_PRESETS.filter((p) => p.id === 'none' || p.id === (s.themePreset || 'none'))).map((p) => (
  <button
  key={p.id}
  type="button"
@@ -611,6 +639,11 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  <span className="theme-name">{p.name}</span>
  </button>
  ))}
+ </div>
+ <div className="set-actions" style={{ marginTop: 8 }}>
+ <button type="button" className="btn btn-ghost" onClick={() => setAllThemes((v) => !v)}>
+ {allThemes ? 'Show less' : `See all themes (${THEME_PRESETS.length})`}
+ </button>
  </div>
 
  <div className="set-divider" />

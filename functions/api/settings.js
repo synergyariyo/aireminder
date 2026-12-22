@@ -1,4 +1,4 @@
-import { cleanSettings, getSessionEmail, json, publicSettings, resolveCode, storageKey } from '../_shared.js';
+import { cleanSettings, getSessionEmail, hasSharedKey, json, publicSettings, resolveCode, storageKey } from '../_shared.js';
 
 const NO_KV = 'Cloudflare storage is not set up yet. Bind a KV namespace named REMINDER_KV to this project.';
 
@@ -10,7 +10,10 @@ export async function onRequestGet(context) {
  if (!code) return json({ error: 'Sign in first.' }, 401);
  const raw = await env.REMINDER_KV.get(await storageKey(code));
  if (!raw) return json({ error: 'No settings were found yet.' }, 404);
- return json(publicSettings(JSON.parse(raw)));
+ // Tell the client only that a shared key is live. The key itself never leaves the server.
+ const pub = publicSettings(JSON.parse(raw));
+ pub.sharedKey = await hasSharedKey(env);
+ return json(pub);
 }
 
 // PUT /api/settings -> save the connection. A user's own key is optional.
@@ -53,5 +56,7 @@ export async function onRequestPut(context) {
  // Keep fields that this server version does not know yet, so data from newer app versions is never dropped.
  const saved = { ...(old || {}), ...next };
  await env.REMINDER_KV.put(key, JSON.stringify(saved));
- return json(publicSettings(saved));
+ const pub = publicSettings(saved);
+ pub.sharedKey = await hasSharedKey(env);
+ return json(pub);
 }

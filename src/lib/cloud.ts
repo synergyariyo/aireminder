@@ -154,7 +154,7 @@ export interface AdminPasswordRequest {
 
 export async function adminList(): Promise<{
  users: AdminUserRow[];
- shared: { apiBaseUrl: string; hasKey: boolean; model: string; proModel: string } | null;
+ shared: { apiBaseUrl: string; hasKey: boolean; keyPreview?: string; model: string; proModel: string } | null;
  passwordRequests: AdminPasswordRequest[];
 }> {
  const res = await call('GET', '/admin');
@@ -187,6 +187,7 @@ function cloudSettings(pub: any): Settings {
  cloud: true,
  hasKey: !!pub?.hasKey,
  ownKey: !!pub?.apiBaseUrl && !!pub?.hasKey,
+ sharedKey: !!pub?.sharedKey,
  plan: pub?.plan === 'pro' ? 'pro' : 'free',
      theme: pub?.theme === 'dark' || pub?.theme === 'light' ? pub.theme : 'system',
     avatar: typeof pub?.avatar === 'string' ? pub.avatar : '',

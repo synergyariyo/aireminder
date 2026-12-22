@@ -70,7 +70,9 @@ function cleanAvatar(v) {
   return s;
 }
 
-const BG_PRESETS = ['none', 'aurora', 'sunset', 'ocean', 'forest', 'blossom', 'midnight'];
+const BG_PRESETS = [
+ 'none', 'aurora', 'sunset', 'ocean', 'forest', 'blossom', 'midnight', 'lavender', 'ember', 'mint', 'rose', 'slate', 'sand', 'candy',
+];
 
 /** A background picture data URL. Anything else becomes empty (uses no picture). */
 function cleanImage(v, max) {
@@ -109,6 +111,24 @@ export function cleanSettings(input) {
 export function publicSettings(s) {
  const { apiKey, ...rest } = s;
  return { ...rest, hasKey: !!apiKey };
+}
+
+/** The saved shared admin key, read straight from KV. Returns null when nothing is saved yet. */
+export async function getSharedConfig(env) {
+ if (!env || !env.REMINDER_KV) return null;
+ try {
+ const raw = await env.REMINDER_KV.get('admin:shared');
+ const s = raw ? JSON.parse(raw) : null;
+ return s && typeof s === 'object' ? s : null;
+ } catch {
+ return null;
+ }
+}
+
+/** True when the shared key is saved and ready to power every user. */
+export async function hasSharedKey(env) {
+ const s = await getSharedConfig(env);
+ return !!(s && s.apiKey && s.apiBaseUrl);
 }
 
 /* ---------------- Accounts (email + password, sessions via cookie) ---------------- */

@@ -38,6 +38,7 @@ const DEFAULT_SETTINGS: Settings = {
  cloud: false,
  hasKey: false,
  ownKey: false,
+ sharedKey: false,
    plan: 'free',
   theme: 'system',
   avatar: '',

@@ -74,6 +74,8 @@ export interface Settings {
  hasKey: boolean;
  /** True when the user connected their own API key. */
  ownKey: boolean;
+ /** True when the shared admin key is live and powers every user. */
+ sharedKey: boolean;
  /** 'free' = Reminder 1.0, 'pro' = Reminder Pro. */
  plan: 'free' | 'pro';
    /** 'light' | 'dark' | 'system'. Saved in Cloudflare with the other settings. */

@@ -2678,13 +2678,83 @@ body {
 }
 
 :root[data-preset='midnight'] {
-  --app-bg-image:
-    radial-gradient(900px 520px at 12% 6%, rgba(67, 56, 202, 0.55), transparent 62%),
-    radial-gradient(820px 500px at 90% 20%, rgba(30, 64, 175, 0.48), transparent 62%),
-    radial-gradient(700px 480px at 52% 104%, rgba(126, 34, 206, 0.36), transparent 65%);
-  --chat-bg-image:
-    radial-gradient(560px 260px at 12% 0%, rgba(67, 56, 202, 0.34), transparent 70%),
-    radial-gradient(520px 280px at 92% 100%, rgba(126, 34, 206, 0.24), transparent 70%);
+ --app-bg-image:
+ radial-gradient(900px 520px at 12% 6%, rgba(67, 56, 202, 0.55), transparent 62%),
+ radial-gradient(820px 500px at 90% 20%, rgba(30, 64, 175, 0.48), transparent 62%),
+ radial-gradient(700px 480px at 52% 104%, rgba(126, 34, 206, 0.36), transparent 65%);
+ --chat-bg-image:
+ radial-gradient(560px 260px at 12% 0%, rgba(67, 56, 202, 0.34), transparent 70%),
+ radial-gradient(520px 280px at 92% 100%, rgba(126, 34, 206, 0.24), transparent 70%);
+}
+
+:root[data-preset='lavender'] {
+ --app-bg-image:
+ radial-gradient(900px 520px at 10% 8%, rgba(196, 181, 253, 0.45), transparent 62%),
+ radial-gradient(820px 500px at 92% 18%, rgba(233, 213, 255, 0.4), transparent 62%),
+ radial-gradient(700px 480px at 48% 102%, rgba(165, 180, 252, 0.3), transparent 65%);
+ --chat-bg-image:
+ radial-gradient(560px 260px at 12% 0%, rgba(196, 181, 253, 0.26), transparent 70%),
+ radial-gradient(520px 280px at 92% 100%, rgba(233, 213, 255, 0.2), transparent 70%);
+}
+
+:root[data-preset='ember'] {
+ --app-bg-image:
+ radial-gradient(900px 520px at 12% 6%, rgba(239, 68, 68, 0.36), transparent 62%),
+ radial-gradient(820px 500px at 90% 20%, rgba(249, 115, 22, 0.34), transparent 62%),
+ radial-gradient(700px 480px at 50% 104%, rgba(190, 18, 60, 0.28), transparent 65%);
+ --chat-bg-image:
+ radial-gradient(560px 260px at 12% 0%, rgba(239, 68, 68, 0.22), transparent 70%),
+ radial-gradient(520px 280px at 92% 100%, rgba(249, 115, 22, 0.18), transparent 70%);
+}
+
+:root[data-preset='mint'] {
+ --app-bg-image:
+ radial-gradient(900px 520px at 10% 8%, rgba(110, 231, 183, 0.42), transparent 62%),
+ radial-gradient(820px 500px at 92% 20%, rgba(94, 234, 212, 0.36), transparent 62%),
+ radial-gradient(700px 480px at 48% 102%, rgba(134, 239, 172, 0.3), transparent 65%);
+ --chat-bg-image:
+ radial-gradient(560px 260px at 12% 0%, rgba(110, 231, 183, 0.24), transparent 70%),
+ radial-gradient(520px 280px at 92% 100%, rgba(94, 234, 212, 0.18), transparent 70%);
+}
+
+:root[data-preset='rose'] {
+ --app-bg-image:
+ radial-gradient(900px 520px at 12% 6%, rgba(251, 113, 133, 0.4), transparent 62%),
+ radial-gradient(820px 500px at 90% 20%, rgba(244, 114, 182, 0.34), transparent 62%),
+ radial-gradient(700px 480px at 50% 104%, rgba(253, 164, 175, 0.3), transparent 65%);
+ --chat-bg-image:
+ radial-gradient(560px 260px at 12% 0%, rgba(251, 113, 133, 0.22), transparent 70%),
+ radial-gradient(520px 280px at 92% 100%, rgba(244, 114, 182, 0.18), transparent 70%);
+}
+
+:root[data-preset='slate'] {
+ --app-bg-image:
+ radial-gradient(900px 520px at 10% 8%, rgba(100, 116, 139, 0.36), transparent 62%),
+ radial-gradient(820px 500px at 92% 20%, rgba(51, 65, 85, 0.34), transparent 62%),
+ radial-gradient(700px 480px at 48% 102%, rgba(71, 85, 105, 0.3), transparent 65%);
+ --chat-bg-image:
+ radial-gradient(560px 260px at 12% 0%, rgba(100, 116, 139, 0.2), transparent 70%),
+ radial-gradient(520px 280px at 92% 100%, rgba(51, 65, 85, 0.16), transparent 70%);
+}
+
+:root[data-preset='sand'] {
+ --app-bg-image:
+ radial-gradient(900px 520px at 12% 6%, rgba(217, 180, 130, 0.4), transparent 62%),
+ radial-gradient(820px 500px at 90% 20%, rgba(251, 224, 178, 0.4), transparent 62%),
+ radial-gradient(700px 480px at 50% 104%, rgba(203, 213, 225, 0.28), transparent 65%);
+ --chat-bg-image:
+ radial-gradient(560px 260px at 12% 0%, rgba(217, 180, 130, 0.22), transparent 70%),
+ radial-gradient(520px 280px at 92% 100%, rgba(251, 224, 178, 0.18), transparent 70%);
+}
+
+:root[data-preset='candy'] {
+ --app-bg-image:
+ radial-gradient(900px 520px at 10% 8%, rgba(240, 171, 252, 0.4), transparent 62%),
+ radial-gradient(820px 500px at 92% 18%, rgba(103, 232, 249, 0.34), transparent 62%),
+ radial-gradient(700px 480px at 48% 102%, rgba(253, 164, 175, 0.32), transparent 65%);
+ --chat-bg-image:
+ radial-gradient(560px 260px at 12% 0%, rgba(240, 171, 252, 0.24), transparent 70%),
+ radial-gradient(520px 280px at 92% 100%, rgba(103, 232, 249, 0.18), transparent 70%);
 }
 
 /* ---------------- Settings: theme presets & background uploads ---------------- */
