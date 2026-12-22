@@ -95,4 +95,4 @@ export interface AppState {
  lastBriefing: string | null;
 }
 
-export type SiteRoute = 'home' | 'about' | 'pricing' | 'trial' | 'login' | 'signup' | 'app';
+export type SiteRoute = 'home' | 'about' | 'pricing' | 'trial' | 'faq' | 'news' | 'login' | 'signup' | 'app';

@@ -2147,14 +2147,53 @@ select {
 .site-nav { display: none; gap: 4px; }
 .site-nav button { background: none; border: 0; padding: 8px 12px; border-radius: 999px; cursor: pointer; color: var(--muted); font: inherit; }
 .site-nav button.active { background: var(--primary-soft); color: var(--primary); }
-.site-actions { display: flex; gap: 8px; }
+.site-actions { display: flex; gap: 8px; align-items: center; }
+.site-menu-btn { display: none; }
+.site-menu {
+ position: absolute; top: 100%; left: 0; right: 0;
+ display: flex; flex-direction: column; gap: 2px;
+ background: var(--surface); border-bottom: 1px solid var(--line);
+ box-shadow: var(--shadow); padding: 10px 12px 14px;
+}
+.site-menu button {
+ background: none; border: 0; text-align: left;
+ padding: 12px 10px; border-radius: 10px; cursor: pointer;
+ color: var(--text); font: inherit; font-weight: 500;
+}
+.site-menu button.active { background: var(--primary-soft); color: var(--primary); }
+.site-menu .site-menu-cta {
+ margin-top: 6px; text-align: center; font-weight: 700;
+ background: var(--primary); color: #fff;
+}
 @media (min-width: 860px) { .site-nav { display: flex; } }
+@media (max-width: 859px) {
+ .site-menu-btn { display: inline-flex; }
+ .site-actions .btn-ghost, .site-actions .btn-primary { display: none; }
+}
 
-.site-main { flex: 1; width: min(960px, 100%); margin: 0 auto; padding: 16px; }
+.site-main { flex: 1; width: min(1040px, 100%); margin: 0 auto; padding: 20px 20px 40px; }
 .site-foot {
  display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: center;
  padding: 18px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); background: var(--surface);
 }
+.site-foot-links { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+
+/* FAQ and News pages */
+.faq-list { display: grid; gap: 10px; margin: 16px 0 22px; }
+.faq-item {
+ background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+ padding: 14px 18px; box-shadow: var(--shadow);
+}
+.faq-item summary { cursor: pointer; font-weight: 600; color: var(--text); font-size: 15px; }
+.faq-item p { color: var(--muted); margin: 10px 0 0; line-height: 1.7; }
+.news-list { display: grid; gap: 12px; margin: 16px 0 22px; }
+.news-item {
+ background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+ padding: 16px 18px; box-shadow: var(--shadow); text-align: left;
+}
+.news-date { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--primary); }
+.news-item h3 { margin: 6px 0 4px; color: var(--text); }
+.news-item p { color: var(--muted); font-size: 14px; margin: 0; }
 .btn-link { background: none; border: 0; color: var(--primary); cursor: pointer; font: inherit; padding: 4px; }
 
 .site-hero { text-align: center; padding: 40px 8px 28px; }
@@ -2169,7 +2208,7 @@ select {
 .hero-shot img { width: min(420px, 92%); border-radius: var(--radius); box-shadow: var(--shadow); border: 1px solid var(--line); }
 
 .site-band {
- margin: 18px 0; padding: 26px; border-radius: var(--radius);
+ margin: 26px 0; padding: 30px 26px; border-radius: var(--radius);
  background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow);
  text-align: center; color: var(--primary);
 }
@@ -2177,7 +2216,7 @@ select {
 .site-band p { color: var(--muted); max-width: 680px; margin: 0 auto; }
 .site-band.alt { background: var(--primary-soft); border-color: transparent; }
 
-.site-grid3 { display: grid; gap: 12px; grid-template-columns: 1fr; margin: 18px 0; }
+.site-grid3 { display: grid; gap: 14px; grid-template-columns: 1fr; margin: 26px 0; }
 @media (min-width: 720px) { .site-grid3 { grid-template-columns: repeat(3, 1fr); } }
 .site-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; box-shadow: var(--shadow); color: var(--primary); }
 .site-card h3 { color: var(--text); margin: 8px 0 4px; }
@@ -2286,6 +2325,14 @@ select {
 :root[data-theme='dark'] .task:hover { background: var(--surface-2); border-color: #333b52; }
 :root[data-theme='dark'] .task-check { border-color: #4a536e; }
 :root[data-theme='dark'] .msg.user .bubble { color: #fff; }
+/* Dark mode: the app bars used hardcoded white backgrounds, which left pale text on white. */
+:root[data-theme='dark'] .topbar { background: color-mix(in srgb, var(--surface) 88%, transparent); }
+:root[data-theme='dark'] .bottom-nav { background: color-mix(in srgb, var(--surface) 94%, transparent); }
+:root[data-theme='dark'] .side-nav button { color: var(--muted); }
+:root[data-theme='dark'] .side-nav button:hover { color: var(--text); }
+:root[data-theme='dark'] .composer .icon-btn { color: var(--text); }
+:root[data-theme='dark'] .doc-preview { color: var(--muted); border-color: var(--line); }
+:root[data-theme='dark'] .brand-img { box-shadow: 0 6px 14px -6px rgba(0, 0, 0, 0.6); }
 :root[data-theme='dark'] input,
 :root[data-theme='dark'] textarea,
 :root[data-theme='dark'] select { color-scheme: dark; }

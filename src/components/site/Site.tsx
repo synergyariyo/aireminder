@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { ArrowRight, Bell, Check, ChevronLeft, Moon, Sparkles, Sun, Target, Zap } from 'lucide-react';
+import { ArrowRight, Bell, Check, ChevronLeft, Menu, Moon, Sparkles, Sun, Target, Zap } from 'lucide-react';
 import { useStore } from '../../store';
 import {
  getRecoveryQuestion,
@@ -35,31 +35,63 @@ function ThemeQuickToggle() {
  );
 }
 
+const SITE_LINKS: { route: SiteRoute; label: string }[] = [
+ { route: 'home', label: 'Home' },
+ { route: 'about', label: 'About Us' },
+ { route: 'pricing', label: 'Pricing' },
+ { route: 'trial', label: 'Free Trial' },
+ { route: 'faq', label: 'FAQ' },
+ { route: 'news', label: 'News' },
+];
+
 export function SiteShell({ route, go, children }: { route: SiteRoute; go: (r: SiteRoute) => void; children: React.ReactNode }) {
+ const [menuOpen, setMenuOpen] = useState(false);
+ const nav = (r: SiteRoute) => { setMenuOpen(false); go(r); };
  return (
  <div className="site">
  <header className="site-top">
- <button className="site-brand" onClick={() => go('home')}>
+ <button className="site-brand" onClick={() => nav('home')}>
  <img src="/icon.png" alt="" />
  <strong>AI Reminder</strong>
  </button>
  <nav className="site-nav">
- <button className={route === 'home' ? 'active' : ''} onClick={() => go('home')}>Home</button>
- <button className={route === 'about' ? 'active' : ''} onClick={() => go('about')}>About Us</button>
- <button className={route === 'pricing' ? 'active' : ''} onClick={() => go('pricing')}>Pricing</button>
- <button className={route === 'trial' ? 'active' : ''} onClick={() => go('trial')}>Free Trial</button>
+ {SITE_LINKS.map((l) => (
+ <button key={l.route} className={route === l.route ? 'active' : ''} onClick={() => nav(l.route)}>{l.label}</button>
+ ))}
  </nav>
  <div className="site-actions">
  <ThemeQuickToggle />
- <button className="btn btn-ghost" onClick={() => go('login')}>Sign in</button>
- <button className="btn btn-primary" onClick={() => go('signup')}>Sign up free</button>
+ <button className="btn btn-ghost" onClick={() => nav('login')}>Sign in</button>
+ <button className="btn btn-primary" onClick={() => nav('signup')}>Sign up free</button>
+ <button
+ className="icon-btn site-menu-btn"
+ aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+ aria-expanded={menuOpen}
+ onClick={() => setMenuOpen(!menuOpen)}
+ >
+ <Menu size={19} />
+ </button>
  </div>
+ {menuOpen && (
+ <nav className="site-menu" aria-label="Site menu">
+ {SITE_LINKS.map((l) => (
+ <button key={l.route} className={route === l.route ? 'active' : ''} onClick={() => nav(l.route)}>{l.label}</button>
+ ))}
+ <button onClick={() => nav('login')}>Sign in</button>
+ <button className="site-menu-cta" onClick={() => nav('signup')}>Sign up free</button>
+ </nav>
+ )}
  </header>
  <main className="site-main">{children}</main>
  <footer className="site-foot">
  <p>© {new Date().getFullYear()} AI Reminder · Goals that survive your week.</p>
- <button className="btn-link" onClick={() => go('login')}>Sign in</button>
- <button className="btn-link" onClick={() => go('trial')}>Free trial</button>
+ <nav className="site-foot-links">
+ <button className="btn-link" onClick={() => nav('about')}>About Us</button>
+ <button className="btn-link" onClick={() => nav('pricing')}>Pricing</button>
+ <button className="btn-link" onClick={() => nav('faq')}>FAQ</button>
+ <button className="btn-link" onClick={() => nav('news')}>News</button>
+ <button className="btn-link" onClick={() => nav('login')}>Sign in</button>
+ </nav>
  </footer>
  </div>
  );
@@ -72,15 +104,16 @@ function Home({ go }: { go: (r: SiteRoute) => void }) {
  <>
  {/* A — Audience */}
  <section className="site-hero">
- <p className="eyebrow">For busy people with big goals</p>
+ <p className="eyebrow">For anyone with goals, aged 10 to 70</p>
  <h1>
- You have a five-year dream.
+ You have a big dream.
  <br />
  <span>Do you have a plan for today?</span>
  </h1>
  <p className="sub">
- If you keep forgetting your goals, losing focus, or starting strong and stopping in week two — this is built for you.
- Students, founders, parents, professionals: anyone whose goals need daily push, not monthly guilt.
+ AI Reminder is for anyone between 10 and 70 years old who has goals and needs a consistent reminder system.
+ If you keep forgetting, losing focus, or starting strong and stopping in week two — this is built for you.
+ Students, founders, parents, professionals: goals need daily push, not monthly guilt.
  </p>
  <div className="hero-actions">
  <button className="btn btn-primary btn-lg" onClick={() => go('signup')}>
@@ -98,8 +131,8 @@ function Home({ go }: { go: (r: SiteRoute) => void }) {
  <Target size={22} />
  <h2>Our goal: your goal, broken down until it is easy</h2>
  <p>
- Tell the AI your big goal — “read 30 books in 5 years”, “launch my store”, “get fit”. It breaks it into milestones,
- then daily goals, then reminders that show up at the right time. Every goal you create can have its own time frame.
+ Tell the AI your big goal — “read 30 books”, “launch my store”, “get fit”. It breaks it into milestones,
+ then daily goals, then reminders that show up at the same time every day. Every goal you create can have its own time frame.
  </p>
  </section>
 
@@ -206,6 +239,64 @@ function Pricing({ go }: { go: (r: SiteRoute) => void }) {
  </div>
  </div>
  <p className="fine">Prices are set by the admin. Your account plan can be upgraded at any time.</p>
+ </section>
+ );
+}
+
+/* ---------------- FAQ ---------------- */
+
+function Faq({ go }: { go: (r: SiteRoute) => void }) {
+ const items: { q: string; a: string }[] = [
+ { q: 'Who is AI Reminder for?', a: 'Anyone between 10 and 70 years old who has goals and needs a consistent reminder system. Students, workers, parents, retirees — if you want to stop forgetting, it is for you.' },
+ { q: 'How much does it cost?', a: 'There is a free plan. Pro costs ₦3,500 per month and adds the Reminder Pro model and milestone breakdowns. New accounts get a 14-day free trial with no card.' },
+ { q: 'Which devices does it work on?', a: 'Any phone, tablet or laptop with a browser. Sign in with your account and your goals, reminders and chat follow you everywhere.' },
+ { q: 'Where is my data stored?', a: 'In the Cloudflare cloud, not on your device. Nothing is kept in the browser, so a lost or new phone does not lose your data.' },
+ { q: 'I forgot my password. What do I do?', a: 'There are seven ways back in: your password, a reset code by email, a recovery question you set yourself, eight backup codes, an admin login code, an admin-set temp password, or a fresh account. On the sign-in page tap “Use a one-time code instead”, or ask the admin for help.' },
+ { q: 'Can the app talk to me?', a: 'Yes. Live mode is a voice agent that follows up while you work. It pauses when you speak and keeps asking until the goal is done.' },
+ { q: 'Does it work without internet?', a: 'Your reminders, goals, chat and Live mode keep working offline. New AI replies and sync resume when the connection returns.' },
+ { q: 'Can I cancel anytime?', a: 'Yes. There is no contract. Your free plan stays free forever.' },
+ ];
+ return (
+ <section className="site-text">
+ <p className="eyebrow">FAQ</p>
+ <h1>Frequently asked questions</h1>
+ <div className="faq-list">
+ {items.map((it) => (
+ <details className="faq-item" key={it.q}>
+ <summary>{it.q}</summary>
+ <p>{it.a}</p>
+ </details>
+ ))}
+ </div>
+ <button className="btn btn-primary" onClick={() => go('signup')}>Start free <ArrowRight size={16} /></button>
+ </section>
+ );
+}
+
+/* ---------------- News ---------------- */
+
+function News({ go }: { go: (r: SiteRoute) => void }) {
+ const items: { date: string; title: string; text: string }[] = [
+ { date: 'December 2026', title: 'Seven ways back into your account', text: 'Backup codes, a recovery question, admin login codes and admin-set temp passwords join password and email reset. Locked out on one device? Get back in from any device.' },
+ { date: 'December 2026', title: 'Faster AI replies', text: 'Replies now stream word by word. The first words arrive in about a second, so chat and Live mode feel instant.' },
+ { date: 'December 2026', title: 'Live mode listens to you', text: 'When you speak, the AI pauses and listens. You no longer wait for it to finish a sentence you do not need.' },
+ { date: 'November 2026', title: 'Milestone views for every goal', text: 'See what is done and what remains for each goal. Long dreams are broken into steps you can tick off.' },
+ { date: 'November 2026', title: 'Cloud sync on every device', text: 'All data is saved in Cloudflare. Sign in on a new phone and everything is already there.' },
+ ];
+ return (
+ <section className="site-text">
+ <p className="eyebrow">News</p>
+ <h1>What is new</h1>
+ <div className="news-list">
+ {items.map((n) => (
+ <article className="news-item" key={n.title}>
+ <span className="news-date">{n.date}</span>
+ <h3>{n.title}</h3>
+ <p>{n.text}</p>
+ </article>
+ ))}
+ </div>
+ <button className="btn btn-primary" onClick={() => go('signup')}>Try it free <ArrowRight size={16} /></button>
  </section>
  );
 }
@@ -504,6 +595,8 @@ export function Site({ route, go }: { route: SiteRoute; go: (r: SiteRoute) => vo
  {route === 'about' && <About go={go} />}
  {route === 'pricing' && <Pricing go={go} />}
  {route === 'trial' && <Trial go={go} />}
+ {route === 'faq' && <Faq go={go} />}
+ {route === 'news' && <News go={go} />}
  </SiteShell>
  );
 }
