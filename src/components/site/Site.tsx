@@ -112,7 +112,7 @@ export function SiteShell({ route, go, children }: { route: SiteRoute; go: (r: S
  );
 }
 
-/* ---------------- Home (AGORA) ---------------- */
+/* ---------------- Home ---------------- */
 
 const HERO_WORDS = ['goals', 'reminders', 'daily actions', 'milestones', 'wins'];
 

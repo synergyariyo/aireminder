@@ -2408,7 +2408,6 @@ select {
  display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: center;
  padding: 18px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); background: var(--surface);
 }
-.site-foot-links { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
 
 /* FAQ and News pages */
 .faq-list { display: grid; gap: 10px; margin: 16px 0 22px; }
@@ -2567,12 +2566,6 @@ select {
 .site-band h2 { color: var(--text); margin: 8px 0; font-size: 22px; }
 .site-band p { color: var(--muted); max-width: 680px; margin: 0 auto; }
 .site-band.alt { background: var(--primary-soft); border-color: transparent; }
-
-.site-grid3 { display: grid; gap: 14px; grid-template-columns: 1fr; margin: 26px 0; }
-@media (min-width: 720px) { .site-grid3 { grid-template-columns: repeat(3, 1fr); } }
-.site-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; box-shadow: var(--shadow); color: var(--primary); }
-.site-card h3 { color: var(--text); margin: 8px 0 4px; }
-.site-card p { color: var(--muted); font-size: 14px; }
 
 .site-results { list-style: none; padding: 0; margin: 12px auto; max-width: 520px; display: grid; gap: 8px; text-align: left; }
 .site-results li { display: flex; gap: 8px; align-items: flex-start; color: var(--text); font-size: 14px; }
