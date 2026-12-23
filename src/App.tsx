@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react';
-import { Mic, Sparkles, Square, X } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Menu, Mic, Sparkles, Square, X } from 'lucide-react';
 import { useStore } from './store';
 import type { SiteRoute, Tab } from './types';
 import { NAV_ITEMS, Sidebar } from './components/Sidebar';
@@ -51,6 +51,24 @@ export default function App() {
  const [tab, setTab] = useState<Tab>('dashboard');
  const [route, setRoute] = useState<SiteRoute>('home');
  const live = state.live;
+ const [menuOpen, setMenuOpen] = useState(false);
+
+ // Close the phone menu when the screen gets wide again, or when the user presses Escape.
+ useEffect(() => {
+ if (!menuOpen) return;
+ const onKey = (e: KeyboardEvent) => {
+ if (e.key === 'Escape') setMenuOpen(false);
+ };
+ const onWide = () => {
+ if (window.innerWidth > 900) setMenuOpen(false);
+ };
+ window.addEventListener('keydown', onKey);
+ window.addEventListener('resize', onWide);
+ return () => {
+ window.removeEventListener('keydown', onKey);
+ window.removeEventListener('resize', onWide);
+ };
+ }, [menuOpen]);
 
  if (!authReady) {
  return (
@@ -79,7 +97,56 @@ export default function App() {
             <strong>AI Reminder</strong>
           </div>
           {state.settings.name.trim() && <span className="topbar-hi">Hi, {state.settings.name.trim()}</span>}
+        <button
+        className="menu-btn"
+        onClick={() => setMenuOpen((v) => !v)}
+        aria-label="Open menu"
+        aria-expanded={menuOpen}
+        title="Menu"
+        >
+        <Menu size={22} />
+        </button>
         </header>
+
+        {menuOpen && (
+        <div className="menu-sheet" role="dialog" aria-label="Menu">
+        <div className="menu-back" onClick={() => setMenuOpen(false)} />
+        <div className="menu-panel">
+        <div className="menu-head">
+        <img src="/icon.png" alt="" className="menu-avatar" />
+        <div>
+        <strong>{state.settings.name.trim() || 'Friend'}</strong>
+        <span>Personal workspace</span>
+        </div>
+        <button className="icon-btn" onClick={() => setMenuOpen(false)} aria-label="Close menu">
+        <X size={17} />
+        </button>
+        </div>
+        <nav className="menu-nav">
+        {NAV_ITEMS.filter((item) => !item.adminOnly || user.role === 'admin').map((item) => {
+        const Icon = item.icon;
+        return (
+        <button
+        key={item.id}
+        className={tab === item.id ? 'active' : ''}
+        onClick={() => {
+        setTab(item.id);
+        setMenuOpen(false);
+        }}
+        >
+        <Icon size={18} />
+        <span>{item.label}</span>
+        </button>
+        );
+        })}
+        </nav>
+        <button className={`menu-live ${live ? 'is-on' : ''}`} onClick={() => { setLive(!live); setMenuOpen(false); }}>
+        {live ? <Square size={16} fill="currentColor" /> : <Mic size={17} />}
+        <span>{live ? 'Live mode is on — tap to pause' : 'Start live mode'}</span>
+        </button>
+        </div>
+        </div>
+        )}
 
         <main className="content">
           {tab === 'dashboard' && <Dashboard onOpenChat={() => setTab('chat')} />}
@@ -102,19 +169,7 @@ export default function App() {
         <span>{live ? 'Live · On' : 'Live'}</span>
       </button>
 
-       <nav className="bottom-nav">
- {NAV_ITEMS.filter((item) => !item.adminOnly || user.role === 'admin').map((item) => {
-          const Icon = item.icon;
-          return (
-            <button key={item.id} className={tab === item.id ? 'active' : ''} onClick={() => setTab(item.id)}>
-              <Icon size={20} />
-              <span>{item.short}</span>
-            </button>
-          );
-        })}
-      </nav>
-
-      {live && <LiveOverlay />}
+        {live && <LiveOverlay />}
 
       <Celebration />
 
