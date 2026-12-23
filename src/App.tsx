@@ -93,7 +93,7 @@ export default function App() {
       <div className="main">
         <header className="topbar">
           <div className="brand">
-            <img src="/icon.png" alt="" className="brand-img" />
+            <AILogo size={30} className="brand-img" />
             <strong>AI Reminder</strong>
           </div>
           {state.settings.name.trim() && <span className="topbar-hi">Hi, {state.settings.name.trim()}</span>}
@@ -113,7 +113,7 @@ export default function App() {
         <div className="menu-back" onClick={() => setMenuOpen(false)} />
         <div className="menu-panel">
         <div className="menu-head">
-        <img src="/icon.png" alt="" className="menu-avatar" />
+        <AILogo size={38} className="menu-avatar" />
         <div>
         <strong>{state.settings.name.trim() || 'Friend'}</strong>
         <span>Personal workspace</span>

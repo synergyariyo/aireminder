@@ -1,5 +1,6 @@
 import { FileText, History as HistoryIcon, LayoutDashboard, MessageCircle, Mic, Settings as SettingsIcon, ShieldCheck, Sparkles, Square, Target, Trophy, type LucideIcon } from 'lucide-react';
 import type { Tab } from '../types';
+import { AILogo } from './Logo';
 
 export const NAV_ITEMS: { id: Tab; label: string; short: string; icon: LucideIcon; adminOnly?: boolean }[] = [
  { id: 'dashboard', label: 'Dashboard', short: 'Home', icon: LayoutDashboard },
@@ -27,7 +28,7 @@ export function Sidebar({ tab, onTab, live, onToggleLive, name, avatar, isAdmin 
   return (
     <aside className="sidebar">
       <div className="brand">
-        <img src="/icon.png" alt="" className="brand-img" />
+        <AILogo size={36} className="brand-img" />
         <div>
           <strong>AI Reminder</strong>
           <span>Your goal agent</span>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type PointerEvent as React
 import { createPortal } from 'react-dom';
 import { Maximize2, Mic, Minimize2, Send, Square } from 'lucide-react';
 import { useStore } from '../store';
+import { AILogo } from './Logo';
 import { createRecognizer, isEchoOfAiSpeech, isSpeaking, onSpeakingChange, stopSpeaking, type Recognizer } from '../lib/speech';
 import { notifyPermission, requestNotifyPermission, type NotifyPermission } from '../lib/notify';
 import { pipSupported, requestPipWindow } from '../lib/pip';
@@ -287,7 +288,7 @@ export function LiveOverlay() {
         <span className="lw-logo-wrap">
           <span className="lw-logo-ring" />
           <button className="lw-logo-btn" onClick={resume} aria-label="Resume listening" title="Resume listening">
-            <img src="/icon.png" alt="" className="lw-logo" />
+            <AILogo size={34} className="lw-logo" />
           </button>
         </span>
          <div className="lw-title">
@@ -373,7 +374,7 @@ export function LiveOverlay() {
  aria-label="Open live mode. Drag to move."
  title="Drag to move. Click to open live mode."
  >
- <img src="/icon.png" alt="" className="lw-mini-img" draggable={false} />
+ <AILogo size={34} className="lw-mini-img" />
  <span className={`lw-mini-ring ${listening && !isBusy && !speaking ? 'is-on' : ''}`} />
  </button>
  );

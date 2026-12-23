@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { ArrowRight, Bell, Check, ChevronLeft, Menu, Moon, Sparkles, Sun, Target, Zap } from 'lucide-react';
 import { useStore } from '../../store';
 import { AILogo } from '../Logo';
+import { DemoShot } from './DemoShot';
 import {
  getRecoveryQuestion,
  loginWithCode,
@@ -123,7 +124,7 @@ function Home({ go }: { go: (r: SiteRoute) => void }) {
  <button className="btn btn-ghost btn-lg" onClick={() => go('pricing')}>See pricing</button>
  </div>
  <div className="hero-shot">
- <img src="/screenshots/dashboard.png" alt="AI Reminder dashboard" loading="lazy" />
+ <DemoShot variant="dash" />
  </div>
  </section>
 
@@ -166,7 +167,7 @@ function Home({ go }: { go: (r: SiteRoute) => void }) {
  <li><Check size={15} /> Your data saved in Cloudflare — same account on every device</li>
  </ul>
  <div className="hero-shot">
- <img src="/screenshots/goals.png" alt="Goals with milestones" loading="lazy" />
+ <DemoShot variant="goals" />
  </div>
  </section>
 
