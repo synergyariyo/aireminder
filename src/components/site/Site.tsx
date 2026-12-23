@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowRight, Bell, Check, ChevronLeft, Menu, Moon, Sparkles, Sun, Target, Zap } from 'lucide-react';
 import { useStore } from '../../store';
 import { AILogo } from '../Logo';
@@ -86,14 +86,27 @@ export function SiteShell({ route, go, children }: { route: SiteRoute; go: (r: S
  </header>
  <main className="site-main">{children}</main>
  <footer className="site-foot">
- <p>© {new Date().getFullYear()} AI Reminder · Goals that survive your week.</p>
- <nav className="site-foot-links">
+ <div className="site-foot-cols">
+ <div className="site-foot-col">
+ <strong>AI Reminder</strong>
  <button className="btn-link" onClick={() => nav('about')}>About Us</button>
  <button className="btn-link" onClick={() => nav('pricing')}>Pricing</button>
  <button className="btn-link" onClick={() => nav('faq')}>FAQ</button>
  <button className="btn-link" onClick={() => nav('news')}>News</button>
+ </div>
+ <div className="site-foot-col">
+ <strong>Account</strong>
  <button className="btn-link" onClick={() => nav('login')}>Sign in</button>
- </nav>
+ <button className="btn-link" onClick={() => nav('signup')}>Create an account</button>
+ <button className="btn-link" onClick={() => nav('trial')}>Free trial</button>
+ </div>
+ <div className="site-foot-col">
+ <strong>Agency</strong>
+ <a className="btn-link" href="https://synergydigital.com.ng/" target="_blank" rel="noreferrer">Synergy Digital Agency</a>
+ </div>
+ </div>
+ <p>© {new Date().getFullYear()} AI Reminder · Goals that survive your week.</p>
+ <p className="site-foot-credit">A product of <a href="https://synergydigital.com.ng/" target="_blank" rel="noreferrer">Synergy Digital Agency</a></p>
  </footer>
  </div>
  );
@@ -101,83 +114,90 @@ export function SiteShell({ route, go, children }: { route: SiteRoute; go: (r: S
 
 /* ---------------- Home (AGORA) ---------------- */
 
+const HERO_WORDS = ['goals', 'reminders', 'daily actions', 'milestones', 'wins'];
+
 function Home({ go }: { go: (r: SiteRoute) => void }) {
+ const [wordIndex, setWordIndex] = useState(0);
+ useEffect(() => {
+ const id = setInterval(() => setWordIndex((i) => (i + 1) % HERO_WORDS.length), 2400);
+ return () => clearInterval(id);
+ }, []);
  return (
  <>
- {/* A — Audience */}
- <section className="site-hero">
- <p className="eyebrow">For anyone with goals, aged 10 to 70</p>
- <h1>
- You have a big dream.
- <br />
- <span>Do you have a plan for today?</span>
- </h1>
+ {/* Hero */}
+ <section className="site-hero hero-gradient">
+ <p className="eyebrow">AI Reminder · Beta 1.0 · For anyone aged 10 to 70+</p>
+ <h1>Stop Forgetting. Start finishing.</h1>
  <p className="sub">
- AI Reminder is for anyone between 10 and 70 years old who has goals and needs a consistent reminder system.
- If you keep forgetting, losing focus, or starting strong and stopping in week two — this is built for you.
- Students, founders, parents, professionals: goals need daily push, not monthly guilt.
+ AI Reminder turns your short and long term goals into daily simple actions — planned, tracked, and celebrated — so you never forget what matters.
+ </p>
+ <p className="hero-cycle">
+ Turning your <span key={wordIndex} className="hero-cycle-word">{HERO_WORDS[wordIndex]}</span> into finished results.
  </p>
  <div className="hero-actions">
  <button className="btn btn-primary btn-lg" onClick={() => go('signup')}>
- Start your free trial <ArrowRight size={17} />
+ Start your first goal <ArrowRight size={17} />
  </button>
- <button className="btn btn-ghost btn-lg" onClick={() => go('pricing')}>See pricing</button>
  </div>
  <div className="hero-shot">
  <DemoShot variant="dash" />
  </div>
  </section>
 
- {/* G — Goal */}
- <section className="site-band">
- <Target size={22} />
- <h2>Our goal: your goal, broken down until it is easy</h2>
- <p>
- Tell the AI your big goal — “read 30 books”, “launch my store”, “get fit”. It breaks it into milestones,
- then daily goals, then reminders that show up at the same time every day. Every goal you create can have its own time frame.
+ {/* Audience */}
+ <section className="site-hero small">
+ <h2>You have set goals before</h2>
+ <p className="sub">
+ Business, faith, health — but life gets loud and the plan fades.
  </p>
  </section>
 
- {/* O — Offer */}
- <section className="site-grid3">
- <div className="site-card">
- <Zap size={20} />
- <h3>Reminder 1.0</h3>
- <p>Fast, light daily reminders and check-ins. Free for every account.</p>
- </div>
- <div className="site-card">
- <Sparkles size={20} />
- <h3>Reminder Pro</h3>
- <p>Deeper thinking and richer daily and weekly plans.</p>
- </div>
- <div className="site-card">
- <Bell size={20} />
- <h3>Live mode</h3>
- <p>A voice agent that follows up while you work. It keeps asking until the goal is done.</p>
- </div>
+ {/* Goal */}
+ <section className="site-band">
+ <Target size={22} />
+ <h2>You want to reach the big ones</h2>
+ <p>
+ Close clients. Grow your business. Walk closer with God. Stay healthy. Match educational goals. And many more.
+ </p>
  </section>
 
- {/* R — Results */}
+ {/* Challenge */}
+ <section className="site-hero small">
+ <h2>Why plans stall</h2>
+ <p className="sub">
+ No plan for today. No accountability. Momentum dies by day three.
+ </p>
+ </section>
+
+ {/* Solution */}
  <section className="site-band alt">
- <h2>What you get</h2>
+ <h2>Reminder is your AI agent that</h2>
  <ul className="site-results">
- <li><Check size={15} /> Every goal editable, with its own deadline and time</li>
- <li><Check size={15} /> Milestone views per goal: what is done, what remains</li>
- <li><Check size={15} /> Morning briefings and live check-ins on your phone</li>
- <li><Check size={15} /> Your data saved in Cloudflare — same account on every device</li>
+ <li><Check size={15} /> Breaks long goals into milestones</li>
+ <li><Check size={15} /> Plans your day in 2–4 concrete actions</li>
+ <li><Check size={15} /> Tracks streaks and celebrates wins</li>
+ <li><Check size={15} /> Guides with faith-rooted wisdom</li>
  </ul>
+ </section>
+
+ {/* Result */}
+ <section className="site-hero small">
+ <h2>Small steps, daily. Big goals, reached.</h2>
+ <p className="sub">Your 10-year plan becomes a done list.</p>
+ </section>
+
+ {/* CTA */}
+ <section className="site-hero small hero-gradient">
+ <h2>Start today.</h2>
+ <p className="sub">No card. No risk. Your first goal takes two minutes.</p>
+ <div className="hero-actions">
+ <button className="btn btn-primary btn-lg" onClick={() => go('signup')}>
+ Start your first goal <ArrowRight size={17} />
+ </button>
+ </div>
  <div className="hero-shot">
  <DemoShot variant="goals" />
  </div>
- </section>
-
- {/* A — Action */}
- <section className="site-hero small">
- <h2>Start today. Free for 14 days.</h2>
- <p className="sub">No card. No risk. Your first daily goal takes two minutes.</p>
- <button className="btn btn-primary btn-lg" onClick={() => go('signup')}>
- Create my free account <ArrowRight size={17} />
- </button>
  </section>
  </>
  );

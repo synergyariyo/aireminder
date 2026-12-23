@@ -3926,3 +3926,82 @@ body {
     font-size: 12px;
   }
 }
+
+/* ---------------- Homepage final v2: hero gradient, cycling word, footer columns ---------------- */
+.hero-gradient {
+ position: relative;
+ isolation: isolate;
+ overflow: hidden;
+}
+.hero-gradient::before {
+ content: '';
+ position: absolute;
+ inset: -40%;
+ z-index: -1;
+ background:
+ radial-gradient(closest-side, color-mix(in srgb, var(--primary) 22%, transparent), transparent 70%) 20% 30% / 60% 60% no-repeat,
+ radial-gradient(closest-side, color-mix(in srgb, var(--primary-2) 18%, transparent), transparent 70%) 75% 20% / 55% 55% no-repeat,
+ radial-gradient(closest-side, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%) 60% 80% / 50% 50% no-repeat;
+ animation: heroGradientDrift 18s ease-in-out infinite alternate;
+ filter: blur(30px);
+}
+@keyframes heroGradientDrift {
+ from { transform: translate3d(-3%, -2%, 0) scale(1); }
+ 50% { transform: translate3d(2%, 3%, 0) scale(1.06); }
+ to { transform: translate3d(4%, -1%, 0) scale(1.02); }
+}
+:root[data-theme='dark'] .hero-gradient::before { opacity: 0.8; }
+@media (prefers-reduced-motion: reduce) {
+ .hero-gradient::before { animation: none; }
+ .hero-cycle-word { animation: none; }
+}
+
+.hero-cycle {
+ margin: 10px 0 0;
+ font-size: 15px;
+ color: var(--muted);
+ min-height: 1.4em;
+}
+.hero-cycle-word {
+ display: inline-block;
+ font-weight: 700;
+ color: var(--primary);
+ animation: heroWordIn 0.45s ease both;
+}
+@keyframes heroWordIn {
+ from { opacity: 0; transform: translateY(8px); }
+ to { opacity: 1; transform: translateY(0); }
+}
+
+.site-foot {
+ display: block;
+ text-align: center;
+}
+.site-foot-cols {
+ display: flex;
+ flex-wrap: wrap;
+ gap: 28px 56px;
+ justify-content: center;
+ text-align: left;
+ margin: 0 auto 14px;
+ max-width: 760px;
+}
+.site-foot-col {
+ display: flex;
+ flex-direction: column;
+ gap: 8px;
+ align-items: flex-start;
+}
+.site-foot-col strong {
+ color: var(--text);
+ font-size: 13px;
+ text-transform: uppercase;
+ letter-spacing: 0.04em;
+}
+.site-foot-col .btn-link {
+ padding: 0;
+ text-align: left;
+}
+.site-foot-credit { margin-top: 6px; }
+.site-foot-credit a { color: var(--primary); text-decoration: none; }
+.site-foot-credit a:hover { text-decoration: underline; }
