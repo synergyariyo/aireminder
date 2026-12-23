@@ -15,14 +15,14 @@ import {
 import { dayKey, hhmm } from './lib/date';
 import { goalDoneNow, goalProgress, todayItems } from './lib/calc';
 import { PERKS, WEEKLY_BONUS_POINTS, emptyRewards, normalizeRewards, pickVerse, rewardStats, weeklyProgress } from './lib/rewards';
-import { chatWithAgent, generateBriefing, generateNudge, guessCategory, suggestMilestones, type ChatTurn, type ToolCtx } from './lib/ai';
-import { getMe, loadCloudData, loadCloudSettings, loadMissedReminders, logRemindersSent, login as apiLogin, logout as apiLogout, signup as apiSignup, saveCloudData, saveCloudSettings, type AccountUser } from './lib/cloud';
+import { chatWithAgent, generateBriefing, generateCoach, generateNudge, guessCategory, suggestMilestones, type ChatTurn, type ToolCtx } from './lib/ai';
+import { getMe, loadBackupData, loadCloudData, loadCloudSettings, loadMissedReminders, logRemindersSent, login as apiLogin, logout as apiLogout, signup as apiSignup, saveCloudData, saveCloudSettings, type AccountUser } from './lib/cloud';
+import { activeGoalCount, planLimits, type Plan } from './lib/plan';
 import { speak, speakMore, stopSpeaking } from './lib/speech';
 import { inferTimeOfDay, uid } from './lib/util';
 import { notifyPermission, savePushSubscription, showNotification } from './lib/notify';
 
 const MAX_MESSAGES = 200;
-const MAX_DOC_TOTAL = 100000;
 
 // In-memory nudge lock (no localStorage anywhere in this app).
 let nudgeLockAt = 0;
@@ -126,7 +126,14 @@ interface StoreValue {
   dismissCelebration: () => void;
   claimWeeklyBonus: () => void;
   claimPerk: (perkId: string) => void;
-  addGoal: (input: GoalInput) => Goal;
+  /** 'free' or 'pro'. Comes from the account record in Cloudflare. */
+  plan: Plan;
+  isPro: boolean;
+  /** Put back the last backup copy kept in Cloudflare (Pro). */
+  restoreBackup: () => Promise<boolean>;
+  /** Ask the Pro AI coach for a short note on today's progress. Empty text when not allowed. */
+  askCoach: () => Promise<string>;
+  addGoal: (input: GoalInput) => Goal | null;
   updateGoal: (id: string, patch: Partial<Goal>) => void;
   /** Put these goals in this order, in the places they already hold in the list. */
   reorderGoals: (ids: string[]) => void;
@@ -300,6 +307,32 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  [bootUser]
  );
 
+ // Keep the plan and role fresh: the admin can change them while the app stays open.
+ useEffect(() => {
+ if (!user) return;
+ const refresh = () => {
+ if (document.visibilityState === 'hidden') return;
+ getMe()
+ .then((u) => {
+ if (!u) return;
+ setUser((prev) =>
+ prev && (prev.plan !== u.plan || prev.role !== u.role || prev.name !== u.name) ? u : prev
+ );
+ const nextPlan: Plan = u.plan === 'pro' ? 'pro' : 'free';
+ if (nextPlan !== stateRef.current.settings.plan) {
+ apply((s) => ({ ...s, settings: { ...s.settings, plan: nextPlan } }));
+ }
+ })
+ .catch(() => undefined);
+ };
+ const id = window.setInterval(refresh, 60000);
+ document.addEventListener('visibilitychange', refresh);
+ return () => {
+ window.clearInterval(id);
+ document.removeEventListener('visibilitychange', refresh);
+ };
+ }, [user, apply]);
+
  const signOut = useCallback(async () => {
  await apiLogout();
      setUser(null);
@@ -414,7 +447,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         // Keep the local data until the next try.
       }
     };
-    const id = window.setInterval(() => void sync(), 3000);
+    // Pro accounts sync sooner (priority sync).
+    const id = window.setInterval(() => void sync(), state.settings.plan === 'pro' ? 1500 : 3000);
     const onWake = () => {
       if (document.visibilityState === 'visible') void sync();
     };
@@ -428,7 +462,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('focus', onWake);
       window.removeEventListener('online', onWake);
     };
-  }, [state.settings.cloud, apply, pushCloudData]);
+  }, [state.settings.cloud, state.settings.plan, apply, pushCloudData]);
 
   // When the internet returns, send the goals and settings that changed while offline.
   useEffect(() => {
@@ -459,9 +493,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  window.clearTimeout(pushTimer.current);
  pushTimer.current = window.setTimeout(() => {
  void pushCloudData().catch(() => undefined);
- }, 350);
+ }, state.settings.plan === 'pro' ? 120 : 350);
  return () => window.clearTimeout(pushTimer.current);
- }, [state.goals, state.checkins, state.docs, state.messages, state.rewards, state.lastBriefing, state.settings.cloud, pushCloudData]);
+ }, [state.goals, state.checkins, state.docs, state.messages, state.rewards, state.lastBriefing, state.settings.cloud, state.settings.plan, pushCloudData]);
 
   // Apply the chosen theme to the page. 'system' follows the phone/desktop setting.
  useEffect(() => {
@@ -502,7 +536,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   /* ---------------- Goals & check-ins ---------------- */
 
   const addGoal = useCallback(
-    (input: GoalInput): Goal => {
+    (input: GoalInput): Goal | null => {
+       const s = stateRef.current;
+       const lim = planLimits(s.settings.plan);
+       if (activeGoalCount(s.goals) >= lim.goals) {
+         notify(`The Free plan allows up to ${lim.goals} active goals. Upgrade to Pro for unlimited goals. Ask the admin to upgrade your plan.`);
+         return null;
+       }
        const goal: Goal = {
  id: uid(),
  title: input.title.trim().slice(0, 140),
@@ -515,10 +555,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  intervalDays: input.cadence === 'custom' ? Math.max(1, Math.min(3650, Number(input.intervalDays) || 7)) : undefined,
  createdAt: Date.now(),
  };
-      apply((s) => ({ ...s, goals: [goal, ...s.goals] }));
+      apply((st) => ({ ...st, goals: [goal, ...st.goals] }));
       return goal;
     },
-    [apply]
+    [apply, notify]
   );
 
   const updateGoal = useCallback(
@@ -700,17 +740,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const addDoc = useCallback(
     (doc: DocFile) => {
+      const lim = planLimits(stateRef.current.settings.plan);
+      let blocked = '';
       apply((s) => {
-        let docs = [doc, ...s.docs].slice(0, 15);
-        let total = 0;
-        docs = docs.filter((d) => {
-          total += d.text.length;
-          return total <= MAX_DOC_TOTAL;
-        });
-        return { ...s, docs };
+        if (s.docs.length >= lim.docs) {
+          blocked = lim.pro
+            ? `Pro allows up to ${lim.docs} documents. Remove one before you add another.`
+            : `The Free plan allows up to ${lim.docs} documents. Pro gives you up to ${planLimits('pro').docs} documents and priority backup for your scriptures.`;
+          return s;
+        }
+        const used = s.docs.reduce((n, d) => n + d.text.length, 0);
+        if (used + doc.text.length > lim.docChars) {
+          blocked = `The document text is full for your plan (${lim.docChars.toLocaleString()} characters). Remove a document, or upgrade to Pro for more space.`;
+          return s;
+        }
+        return { ...s, docs: [doc, ...s.docs] };
       });
+      if (blocked) notify(blocked);
     },
-    [apply]
+    [apply, notify]
   );
 
   const removeDoc = useCallback(
@@ -729,6 +777,28 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  [apply]
  );
 
+ const addMilestone = useCallback(
+ (goalId: string, title: string) => {
+ const clean = title.trim().slice(0, 140);
+ if (!clean) return;
+ const s = stateRef.current;
+ const lim = planLimits(s.settings.plan);
+ const goal = s.goals.find((g) => g.id === goalId);
+ if (goal && (goal.milestones?.length || 0) >= lim.milestones) {
+ notify(`The Free plan allows up to ${lim.milestones} milestones per goal. Upgrade to Pro for unlimited milestones. Ask the admin to upgrade your plan.`);
+ return;
+ }
+ apply((st) => ({
+ ...st,
+ goals: st.goals.map((g) =>
+ g.id === goalId ? { ...g, milestones: [...(g.milestones || []), { id: uid(), title: clean, done: false }] } : g
+ ),
+ }));
+ void pushCloudData().catch(() => undefined);
+ },
+ [apply, notify, pushCloudData]
+ );
+
  const toggleMilestone = useCallback(
  (goalId: string, milestoneId: string) => {
  apply((s) => ({
@@ -741,22 +811,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  }));
  },
  [apply]
- );
-
- // Add one milestone by hand. Saves to Cloudflare straight away, like other goal changes.
- const addMilestone = useCallback(
- (goalId: string, title: string) => {
- const clean = title.trim().slice(0, 140);
- if (!clean) return;
- apply((s) => ({
- ...s,
- goals: s.goals.map((g) =>
- g.id === goalId ? { ...g, milestones: [...(g.milestones || []), { id: uid(), title: clean, done: false }] } : g
- ),
- }));
- void pushCloudData().catch(() => undefined);
- },
- [apply, pushCloudData]
  );
 
  // Remove a milestone by hand. Saves to Cloudflare straight away.
@@ -777,6 +831,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  const autoMilestones = useCallback(
  async (goalId: string) => {
  const settings = stateRef.current.settings;
+ if (planLimits(settings.plan).milestones === 0 || !planLimits(settings.plan).pro) {
+ notify('AI milestone breakdowns are part of Reminder Pro. Ask the admin to upgrade your plan.');
+ return;
+ }
  try {
  const list = await suggestMilestones(settings, stateRef.current.goals.find((g) => g.id === goalId)?.title || '');
  apply((s) => ({
@@ -793,7 +851,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  }
   void pushCloudData().catch(() => undefined);
  },
- [apply, pushCloudData]
+ [apply, notify, pushCloudData]
  );
 
  /* ---------------- Agent tools ---------------- */
@@ -808,6 +866,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         case 'create_goal': {
           const title = String(args.title || '').trim();
           if (!title) return 'Error: title is required.';
+          const lim = planLimits(cur.settings.plan);
+          if (activeGoalCount(cur.goals) >= lim.goals) {
+            return `The Free plan allows up to ${lim.goals} active goals, so the goal was not added. Tell the user to upgrade to Pro for unlimited goals.`;
+          }
           const cadence: Cadence = ['daily', 'weekly', 'monthly', 'yearly', 'every10years', 'custom', 'once'].includes(args.cadence)
  ? args.cadence
  : 'daily';
@@ -883,6 +945,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  .map((m: any) => ({ id: uid(), title: String(m?.title || '').slice(0, 140), done: !!m?.done }))
  .filter((m) => m.title);
  if (!milestones.length) return 'No milestones were provided.';
+ const mlim = planLimits(cur.settings.plan);
+ const existing = goal.milestones?.length || 0;
+ if (!mlim.pro && milestones.length > mlim.milestones && milestones.length > existing) {
+ return `The Free plan allows up to ${mlim.milestones} milestones per goal, so the milestones were not saved. Tell the user to upgrade to Pro for unlimited milestones.`;
+ }
  apply((s) => ({ ...s, goals: s.goals.map((g) => (g.id === goal.id ? { ...g, milestones } : g)) }));
  return `Set ${milestones.length} milestones for "${goal.title}". ${milestones.filter((m) => m.done).length} are already done.`;
  }
@@ -1100,7 +1167,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     let timer = 0;
     const schedule = () => {
-      const wait = 120000 + Math.floor(Math.random() * 180000);
+      // Pro accounts get priority check-ins: they come sooner and more often.
+      const pro = stateRef.current.settings.plan === 'pro';
+      const wait = pro ? 75000 + Math.floor(Math.random() * 75000) : 180000 + Math.floor(Math.random() * 120000);
       timer = window.setTimeout(() => {
         if (cancelled) return;
          // Only one open tab sends the check-in.
@@ -1142,6 +1211,38 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   /* ---------------- Data ---------------- */
 
+  // Pro: put back the last backup copy that Cloudflare kept.
+  const restoreBackup = useCallback(async (): Promise<boolean> => {
+    const data = await loadBackupData();
+    if (!data) return false;
+    skipPushRef.current = true;
+    apply((s) => ({
+      ...s,
+      goals: (data.goals as Goal[]) || [],
+      checkins: (data.checkins as Checkin[]) || [],
+      docs: (data.docs as DocFile[]) || [],
+      messages: (data.messages as ChatMessage[]) || [],
+      rewards: normalizeRewards(data.rewards),
+      lastBriefing: data.lastBriefing ?? null,
+    }));
+    remoteUpdatedAtRef.current = Math.max(remoteUpdatedAtRef.current, data.updatedAt || 0);
+    void pushCloudData().catch(() => undefined);
+    return true;
+  }, [apply, pushCloudData]);
+
+  // Pro: a short coaching note from the AI (or the local helper when offline).
+  const askCoach = useCallback(async (): Promise<string> => {
+    if (!planLimits(stateRef.current.settings.plan).pro) {
+      notify('AI coaching is part of Reminder Pro. Ask the admin to upgrade your plan.');
+      return '';
+    }
+    try {
+      return await generateCoach(stateRef.current.settings, buildCtx());
+    } catch {
+      return 'I could not reach the coach right now. Check your internet connection and try again.';
+    }
+  }, [buildCtx, notify]);
+
   const importData = useCallback(
     (json: string): boolean => {
       try {
@@ -1166,9 +1267,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setState(next);
   }, []);
 
+   const plan: Plan = user?.plan === 'pro' ? 'pro' : 'free';
    const value: StoreValue = {
  state,
  user,
+ plan,
+ isPro: plan === 'pro',
+ restoreBackup,
+ askCoach,
  authReady,
  signIn,
  signUp,

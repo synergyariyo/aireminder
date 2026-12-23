@@ -8,6 +8,7 @@ import { answerStreaks } from '../lib/history';
 import { CADENCE_LABEL, CATEGORY_COLORS, TIME_SLOT_LABEL, goalTimeOfDay } from '../lib/util';
 import type { Category, Goal } from '../types';
 import { GoalModal } from './GoalModal';
+import { ProTools } from './ProTools';
 
 const TEMPLATES: { title: string; category: Category; cadence: Goal['cadence'] }[] = [
   { title: 'Pray and read my Bible', category: 'Faith', cadence: 'daily' },
@@ -185,8 +186,7 @@ export function Dashboard({ onOpenChat }: { onOpenChat: () => void }) {
                 key={t.title}
                 className="chip"
                 onClick={() => {
-                  addGoal(t);
-                  notify(`Goal added: ${t.title}`);
+                  if (addGoal(t)) notify(`Goal added: ${t.title}`);
                 }}
               >
                 <Plus size={14} /> {t.title}
@@ -369,7 +369,9 @@ export function Dashboard({ onOpenChat }: { onOpenChat: () => void }) {
         </div>
       )}
 
-      {showAdd && <GoalModal onClose={() => setShowAdd(false)} onSave={(input) => { addGoal(input); setShowAdd(false); notify(`Goal added: ${input.title}`); }} />}
+      <ProTools />
+
+      {showAdd && <GoalModal onClose={() => setShowAdd(false)} onSave={(input) => { if (addGoal(input)) { setShowAdd(false); notify(`Goal added: ${input.title}`); } }} />}
     </div>
   );
 }

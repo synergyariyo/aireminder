@@ -113,6 +113,9 @@ function buildSystemPrompt(settings: Settings, ctx: ToolCtx, light = false): str
  'When the user has a long goal (months or years, for example a 5-year plan), break it into milestones with set_milestones: ordered steps, marking the ones already done. When asked for suggestions, propose the next milestone and one small daily action that moves it forward.',
  'Never mention any provider or real model name. The user-facing models are only "Reminder 1.0" (fast, free) and "Reminder Pro" (deeper, Pro plan).',
     'Keep replies short, because the app can read them aloud.',
+    settings.plan === 'pro'
+      ? 'The user is on Reminder Pro. When they ask for a plan, give a fuller daily and weekly plan: ordered steps, times and a short reason for each step.'
+      : '',
     '',
     goalsSummary(ctx),
   ];
@@ -238,7 +241,11 @@ async function throwForStatus(res: Response): Promise<never> {
  /* not JSON */
  }
  if (!detail) detail = (await res.text().catch(() => '')).slice(0, 160);
- if (res.status === 401 || res.status === 403) throw new Error(`The API rejected the key (${res.status}). ${detail}`.trim());
+ if (res.status === 401 || res.status === 403) {
+ // A plan limit is not a key problem: show the clear reason on its own.
+ if (/pro plan/i.test(detail)) throw new Error(detail);
+ throw new Error(`The API rejected the key (${res.status}). ${detail}`.trim());
+ }
  if (res.status === 404) throw new Error(`Endpoint not found (404). Check the API base URL and the model name. ${detail}`.trim());
  if (res.status === 429) throw new Error(`The API is busy or the quota is used up (429). ${detail}`.trim());
  throw new Error(`AI service error ${res.status}. ${detail}`.trim());
@@ -585,6 +592,51 @@ export async function generateNudge(settings: Settings, ctx: ToolCtx): Promise<s
     }
   }
   return offlineNudge(settings, ctx);
+}
+
+/** Pro AI coaching: a warm, direct look at the user's progress with one clear next step. */
+export async function generateCoach(settings: Settings, ctx: ToolCtx): Promise<string> {
+  if (isOnline(settings) && settings.model.trim()) {
+    try {
+      const data = await callChat(settings, {
+        model: settings.model.trim(),
+        messages: [
+          { role: 'system', content: buildSystemPrompt(settings, ctx) },
+          {
+            role: 'user',
+            content:
+              'Act as my accountability coach. In 3 to 5 short lines: name one win from my progress, one risk, and one clear action for today. Warm and direct. No markdown or lists.',
+          },
+        ],
+        temperature: 0.7,
+        max_tokens: 180,
+      });
+      const content = String(data?.choices?.[0]?.message?.content || '').trim();
+      if (content) return content;
+    } catch {
+      /* use the local coaching note below */
+    }
+  }
+  return offlineCoach(settings, ctx);
+}
+
+export function offlineCoach(settings: Settings, ctx: ToolCtx): string {
+  const name = settings.name.trim();
+  const who = name ? `${name}, ` : '';
+  const active = activeGoals(ctx);
+  if (!active.length) return `${who}start with one goal today. Tell me what you want to achieve and we will plan it together.`;
+  const doneNow = active.filter((g) => isDoneNow(g, ctx)).length;
+  const open = active.filter((g) => !isDoneNow(g, ctx));
+  const streak = dayStreak(ctx.checkins, ctx.now);
+  const lines: string[] = [];
+  lines.push(`${who}you have finished ${doneNow} of ${active.length} goals for now${streak > 0 ? ` and your streak is ${streak} day${streak === 1 ? '' : 's'}` : ''}.`);
+  if (open.length) {
+    const next = open[0];
+    lines.push(`Next step: give 10 minutes to "${next.title}" now. Small steps keep the chain alive.`);
+  } else {
+    lines.push('You finished everything for now. Rest well and keep the same start time tomorrow.');
+  }
+  return lines.join(' ');
 }
 
 export function offlineNudge(settings: Settings, ctx: ToolCtx): string {

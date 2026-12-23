@@ -30,7 +30,8 @@ async function serveAsset(env, request) {
 }
 import { onRequestGet as getSettings, onRequestPut as putSettings } from '../functions/api/settings.js';
 import { onRequestPost as postAi } from '../functions/api/ai.js';
-import { onRequestGet as getData, onRequestPut as putData, onRequestMissed as getMissed } from '../functions/api/data.js';
+import { onRequestGet as getData, onRequestPut as putData, onRequestMissed as getMissed, onRequestBackup as getBackup } from '../functions/api/data.js';
+import { onRequestGet as getShare, onRequestPost as postShare } from '../functions/api/share.js';
 import { onRequestGet as getHistory, onRequestPost as postHistory, cleanReminderEntries, mergeReminderEntries } from '../functions/api/history.js';
 import { onRequestPost as postRead } from '../functions/api/read.js';
 import { onRequestPost as postTranscribe } from '../functions/api/transcribe.js';
@@ -187,6 +188,15 @@ export default {
  }
  if (path === '/api/data/missed') {
  if (request.method === 'GET') return getMissed({ request, env });
+ return json({ error: 'Method not allowed.' }, 405);
+ }
+ if (path === '/api/data/backup') {
+ if (request.method === 'GET') return getBackup({ request, env });
+ return json({ error: 'Method not allowed.' }, 405);
+ }
+ if (path === '/api/share') {
+ if (request.method === 'GET') return getShare({ request, env });
+ if (request.method === 'POST') return postShare({ request, env });
  return json({ error: 'Method not allowed.' }, 405);
  }
  if (path === '/api/history') {

@@ -3,9 +3,12 @@ import { FileText, Trash2, Upload } from 'lucide-react';
 import { useStore } from '../store';
 import { fileToDoc, isTextFile, MAX_FILE_BYTES } from '../lib/docs';
 import { fmtSize } from '../lib/util';
+import { docChars, planLimits, PRO_UPGRADE_HINT } from '../lib/plan';
 
 export function Documents() {
-  const { state, addDoc, removeDoc, notify } = useStore();
+  const { state, isPro, addDoc, removeDoc, notify } = useStore();
+  const lim = planLimits(isPro ? 'pro' : 'free');
+  const usedChars = docChars(state.docs);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [drag, setDrag] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -46,7 +49,11 @@ export function Documents() {
         <div>
           <p className="eyebrow">Knowledge</p>
           <h1>Documents</h1>
-          <p className="sub">Add notes, plans and lists. Your agent reads them when it answers you in chat.</p>
+          <p className="sub">Add notes, plans, scriptures and lists. Your agent reads them when it answers you in chat.</p>
+          <p className="plan-note">
+            {isPro ? 'Reminder Pro' : 'Free plan'}: {state.docs.length} of {lim.docs} documents · {usedChars.toLocaleString()} of {lim.docChars.toLocaleString()} characters.
+            {isPro ? ' Priority backup and sync are on for your scriptures and notes.' : ` Pro gives up to ${planLimits('pro').docs} documents and priority backup for scriptures. ${PRO_UPGRADE_HINT}`}
+          </p>
         </div>
       </div>
 

@@ -1,4 +1,4 @@
-import type { Settings } from '../types';
+import type { Checkin, Goal, Settings } from '../types';
 
 /** Base path of our Cloudflare Pages Functions. Set VITE_API_BASE to use another Worker. */
 const API = (((import.meta.env.VITE_API_BASE as string | undefined) || '/api').trim()).replace(/\/+$/, '');
@@ -352,6 +352,81 @@ export async function logRemindersSent(
  } catch {
  /* the history page still works from saved check-ins */
  }
+}
+
+/* ---------------- Family and team sharing ---------------- */
+
+export interface ShareCode {
+ code: string;
+ createdAt: number;
+ expiresAt: number;
+}
+
+export interface SharedBoard {
+ code: string;
+ ownerName: string;
+ goals: Goal[];
+ checkins: Checkin[];
+ updatedAt: number;
+}
+
+export interface SharingData {
+ mine: ShareCode[];
+ joined: SharedBoard[];
+}
+
+/** Load my invite codes and the goals that family or teammates share with me. */
+export async function loadSharing(): Promise<SharingData> {
+ try {
+ const res = await callRaw('GET', '/share');
+ if (!res.ok) return { mine: [], joined: [] };
+ const j: any = await res.json().catch(() => null);
+ return {
+ mine: Array.isArray(j?.mine)
+ ? j.mine
+ .filter((c: any) => c && typeof c.code === 'string')
+ .map((c: any): ShareCode => ({ code: String(c.code), createdAt: Number(c.createdAt) || 0, expiresAt: Number(c.expiresAt) || 0 }))
+ : [],
+ joined: Array.isArray(j?.joined)
+ ? j.joined
+ .filter((b: any) => b && typeof b.code === 'string')
+ .map((b: any): SharedBoard => ({
+ code: String(b.code),
+ ownerName: String(b.ownerName || 'Family'),
+ goals: Array.isArray(b.goals) ? (b.goals as Goal[]) : [],
+ checkins: Array.isArray(b.checkins) ? (b.checkins as Checkin[]) : [],
+ updatedAt: Number(b.updatedAt) || 0,
+ }))
+ : [],
+ };
+ } catch {
+ return { mine: [], joined: [] };
+ }
+}
+
+/** Create, join, leave or revoke a family code. Throws CloudError with a clear message. */
+export async function sharingAction(body: Record<string, unknown>): Promise<any> {
+ const res = await call('POST', '/share', body);
+ return res.json().catch(() => null);
+}
+
+/* ---------------- Priority backup (Pro) ---------------- */
+
+/** Load the last kept backup copy. Returns null when there is no backup. */
+export async function loadBackupData(): Promise<CloudData | null> {
+ const res = await call('GET', '/data/backup');
+ const j: any = await res.json().catch(() => null);
+ if (!j || j.empty) return null;
+ return {
+ empty: false,
+ goals: Array.isArray(j.goals) ? j.goals : [],
+ checkins: Array.isArray(j.checkins) ? j.checkins : [],
+ docs: Array.isArray(j.docs) ? j.docs : [],
+ messages: Array.isArray(j.messages) ? j.messages : [],
+ rewards: j.rewards || null,
+ lastBriefing: typeof j.lastBriefing === 'string' ? j.lastBriefing : null,
+ updatedAt: Number(j.updatedAt) || 0,
+ };
 }
 
 /** Read a web page through Cloudflare so CORS never blocks us. */

@@ -325,6 +325,19 @@ export async function resolveCode(request, env) {
  return email ? 'user:' + email.toLowerCase() : '';
 }
 
+/* ---------------- Plan limits (must match src/lib/plan.ts) ---------------- */
+
+export const FREE_GOAL_LIMIT = 5;
+export const FREE_MILESTONE_LIMIT = 3;
+export const FREE_DOC_LIMIT = 15;
+export const PRO_DOC_LIMIT = 50;
+
+/** Plan of the signed-in account: 'free' or 'pro'. */
+export async function getUserPlan(env, email) {
+ const u = await getUserByEmail(env, email);
+ return u && u.plan === 'pro' ? 'pro' : 'free';
+}
+
 export async function getUserByEmail(env, email) {
  if (!env || !env.REMINDER_KV) return null;
  let raw = '';

@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
- import { Archive, ArchiveRestore, ArrowDown, ArrowUp, Check, GripVertical, Mic, MicOff, Pencil, Plus, Search, Sparkles, Trash2, X } from 'lucide-react';
+ import { Archive, ArchiveRestore, ArrowDown, ArrowUp, Check, GripVertical, Lock, Mic, MicOff, Pencil, Plus, Search, Sparkles, Trash2, Users, X } from 'lucide-react';
 import { createRecognizer, type Recognizer } from '../lib/speech';
 import { useStore, type GoalInput } from '../store';
 import { goalProgress, milestoneProgress } from '../lib/calc';
+import { loadSharing, type SharedBoard } from '../lib/cloud';
+import { FREE_GOAL_LIMIT, FREE_MILESTONE_LIMIT, PRO_UPGRADE_HINT } from '../lib/plan';
 import { CADENCE_LABEL, CADENCE_SPAN, CATEGORY_COLORS, TIME_SLOT_LABEL, TIME_SLOT_ORDER, goalTimeOfDay } from '../lib/util';
 import type { Cadence, Goal, TimeSlot } from '../types';
 import { GoalModal } from './GoalModal';
@@ -22,7 +24,8 @@ const FILTERS: { id: Filter; label: string }[] = [
 ];
 
 export function Goals() {
- const { state, addGoal, updateGoal, reorderGoals, archiveGoal, removeGoal, toggleCheckin, toggleMilestone, addMilestone, removeMilestone, autoMilestones, notify } = useStore();
+ const { state, isPro, addGoal, updateGoal, reorderGoals, archiveGoal, removeGoal, toggleCheckin, toggleMilestone, addMilestone, removeMilestone, autoMilestones, notify } = useStore();
+ const [boards, setBoards] = useState<SharedBoard[]>([]);
  const [filter, setFilter] = useState<Filter>('all');
  const [modal, setModal] = useState<{ open: boolean; goal?: Goal }>({ open: false });
  const [openMilestones, setOpenMilestones] = useState<Record<string, boolean>>({});
@@ -35,6 +38,28 @@ export function Goals() {
  const recRef = useRef<Recognizer | null>(null);
 
  useEffect(() => () => recRef.current?.stop(), []);
+
+ // Goals that family members or teammates share with this account (read only).
+ useEffect(() => {
+ let alive = true;
+ loadSharing()
+ .then((d) => {
+ if (alive) setBoards(d.joined.filter((b) => b.goals.length > 0));
+ })
+ .catch(() => undefined);
+ return () => {
+ alive = false;
+ };
+ }, [state.checkins.length]);
+
+ const atGoalLimit = !isPro && countsAll(state.goals) >= FREE_GOAL_LIMIT;
+ const openNewGoal = () => {
+ if (atGoalLimit) {
+ notify(`The Free plan allows up to ${FREE_GOAL_LIMIT} active goals. Upgrade to Pro for unlimited goals. ${PRO_UPGRADE_HINT}`);
+ return;
+ }
+ setModal({ open: true });
+ };
 
  const toggleMic = () => {
    if (listening) {
@@ -134,7 +159,7 @@ export function Goals() {
  });
  notify('Goal updated.');
     } else {
-      addGoal(input);
+      if (!addGoal(input)) return;
       notify(`Goal added: ${input.title}`);
     }
     setModal({ open: false });
@@ -323,11 +348,14 @@ export function Goals() {
  </button>
  </li>
  </ul>
- <button
- type="button"
- className="btn btn-soft milestone-auto"
+  <button
+ type="button" className="btn btn-soft milestone-auto"
  disabled={busyMilestone !== null}
  onClick={async () => {
+ if (!isPro) {
+ notify(`AI milestone breakdowns are part of Reminder Pro. ${PRO_UPGRADE_HINT}`);
+ return;
+ }
  setBusyMilestone(g.id);
  try {
  await autoMilestones(g.id);
@@ -336,8 +364,8 @@ export function Goals() {
  }
  }}
  >
- <Sparkles size={13} />
- {busyMilestone === g.id ? 'Breaking it down…' : 'Break into milestones with AI'}
+ {isPro ? <Sparkles size={13} /> : <Lock size={13} />}
+ {busyMilestone === g.id ? 'Breaking it down…' : isPro ? 'Break into milestones with AI' : 'Break into milestones with AI (Pro)'}
  </button>
  </>
  )}
@@ -361,10 +389,15 @@ export function Goals() {
           <p className="eyebrow">Your plan</p>
           <h1>Goals</h1>
           <p className="sub">Define what matters. Check it off. Watch the progress grow.</p>
+          {!isPro && (
+            <p className="plan-note">
+              Free plan: {counts.all} of {FREE_GOAL_LIMIT} active goals, up to {FREE_MILESTONE_LIMIT} milestones per goal. Pro gives unlimited goals and milestones. {PRO_UPGRADE_HINT}
+            </p>
+          )}
         </div>
         <div className="head-actions">
-          <button className="btn btn-primary" onClick={() => setModal({ open: true })}>
-            <Plus size={16} /> New goal
+          <button className={`btn btn-primary ${atGoalLimit ? 'is-locked' : ''}`} onClick={openNewGoal}>
+            {atGoalLimit ? <Lock size={16} /> : <Plus size={16} />} New goal
           </button>
         </div>
       </div>
@@ -420,8 +453,8 @@ export function Goals() {
             </button>
           ) : (
             filter !== 'archived' && (
-              <button className="btn btn-primary" onClick={() => setModal({ open: true })}>
-                <Plus size={16} /> New goal
+              <button className="btn btn-primary" onClick={openNewGoal}>
+                {atGoalLimit ? <Lock size={16} /> : <Plus size={16} />} New goal
               </button>
             )
           )}
@@ -445,7 +478,46 @@ export function Goals() {
         </>
       )}
 
+      {boards.length > 0 && (
+        <section className="shared-boards">
+          <div className="card-head">
+            <div>
+              <h3><Users size={16} /> Shared with you</h3>
+              <p className="muted">Goals that family members or teammates share with you. This view is read only.</p>
+            </div>
+          </div>
+          {boards.map((b) => (
+            <div key={b.code} className="card shared-board">
+              <div className="shared-board-head">
+                <strong>{b.ownerName}</strong>
+                <span className="muted small">Code {b.code} · {b.goals.length} goal{b.goals.length === 1 ? '' : 's'}</span>
+              </div>
+              <div className="prog-list">
+                {b.goals.map((g) => {
+                  const p = goalProgress(g, b.checkins, now);
+                  return (
+                    <div key={g.id} className="prog">
+                      <div className="prog-top">
+                        <span className="prog-title">{g.title}</span>
+                        <strong>{p.doneToday ? 'Done' : `${p.percent}%`}</strong>
+                      </div>
+                      <div className="bar">
+                        <div className="bar-fill" style={{ width: `${p.percent}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
+
       {modal.open && <GoalModal goal={modal.goal} onClose={() => setModal({ open: false })} onSave={handleSave} />}
     </div>
   );
+}
+
+function countsAll(goals: Goal[]): number {
+  return goals.filter((g) => !g.archived).length;
 }

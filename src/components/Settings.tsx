@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, Camera, ChevronLeft, Download, Image as ImageIcon, KeyRound, Lock, LogOut, Monitor, Moon, Palette, RotateCcw, Sun, Trash2, Upload, User, Volume2, WifiOff } from 'lucide-react';
+import { Bell, Camera, ChevronLeft, Cloud, Download, Image as ImageIcon, KeyRound, Lock, LogOut, Monitor, Moon, Palette, RotateCcw, Sun, Trash2, Upload, User, Users, Volume2, WifiOff } from 'lucide-react';
 import { useStore } from '../store';
-import { changePassword, makeBackupCodes, saveCloudSettings, setRecovery } from '../lib/cloud';
+import { changePassword, loadSharing, makeBackupCodes, saveCloudSettings, setRecovery, sharingAction, type ShareCode, type SharedBoard } from '../lib/cloud';
+import { PRO_UPGRADE_HINT } from '../lib/plan';
 import { THEME_PRESETS } from '../lib/themes';
 import { RANKS, THEME_RANKS, rewardStats } from '../lib/rewards';
 import { getVoices, sortedVoices, speak } from '../lib/speech';
@@ -89,7 +90,7 @@ const TIMEZONES: { value: string; label: string }[] = [
 ];
 
 export function SettingsPage({ onBack }: { onBack: () => void }) {
- const { state, user, updateSettings, importData, resetAll, notify, signOut } = useStore();
+ const { state, user, isPro, updateSettings, importData, resetAll, restoreBackup, notify, signOut } = useStore();
  const s = state.settings;
  const rewardInfo = rewardStats(state.checkins, state.rewards, new Date());
  const themeLock = (id: string): string => {
@@ -121,6 +122,12 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  const [savingRec, setSavingRec] = useState(false);
  const [backupCodes, setBackupCodes] = useState<string[]>([]);
  const [makingCodes, setMakingCodes] = useState(false);
+ const [mine, setMine] = useState<ShareCode[]>([]);
+ const [joined, setJoined] = useState<SharedBoard[]>([]);
+ const [joinCode, setJoinCode] = useState('');
+ const [newShare, setNewShare] = useState('');
+ const [shareBusy, setShareBusy] = useState(false);
+ const [restoring, setRestoring] = useState(false);
 
  useEffect(() => {
  const load = () => setVoices(getVoices());
@@ -129,6 +136,89 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  synth?.addEventListener?.('voiceschanged', load);
  return () => synth?.removeEventListener?.('voiceschanged', load);
  }, []);
+
+ // Load family sharing codes and shared boards.
+ const refreshSharing = async () => {
+ try {
+ const d = await loadSharing();
+ setMine(d.mine);
+ setJoined(d.joined);
+ } catch {
+ /* keep the list as it is */
+ }
+ };
+
+ useEffect(() => {
+ void refreshSharing();
+ }, []);
+
+ const createShare = async () => {
+ setShareBusy(true);
+ try {
+ const res = await sharingAction({ action: 'create' });
+ if (res?.code) {
+ setNewShare(String(res.code));
+ notify('Invite code made. Send it to your family member or teammate.');
+ await refreshSharing();
+ }
+ } catch (e) {
+ notify(e instanceof Error ? e.message : 'The code could not be made.');
+ }
+ setShareBusy(false);
+ };
+
+ const joinShare = async () => {
+ const code = joinCode.trim();
+ if (!code) return;
+ setShareBusy(true);
+ try {
+ await sharingAction({ action: 'join', code });
+ setJoinCode('');
+ notify('Joined. Their goals now show on your Goals page.');
+ await refreshSharing();
+ } catch (e) {
+ notify(e instanceof Error ? e.message : 'That code could not be used.');
+ }
+ setShareBusy(false);
+ };
+
+ const leaveShare = async (code: string) => {
+ setShareBusy(true);
+ try {
+ await sharingAction({ action: 'leave', code });
+ notify('You left that shared board.');
+ await refreshSharing();
+ } catch (e) {
+ notify(e instanceof Error ? e.message : 'Could not leave. Try again.');
+ }
+ setShareBusy(false);
+ };
+
+ const revokeShare = async (code: string) => {
+ if (!window.confirm('Revoke this invite code? People who joined with it stop seeing your goals.')) return;
+ setShareBusy(true);
+ try {
+ await sharingAction({ action: 'revoke', code });
+ if (newShare === code) setNewShare('');
+ notify('Invite code revoked.');
+ await refreshSharing();
+ } catch (e) {
+ notify(e instanceof Error ? e.message : 'The code could not be revoked.');
+ }
+ setShareBusy(false);
+ };
+
+ const doRestore = async () => {
+ if (!window.confirm('Put back the last backup copy? Your current goals, check-ins, documents and chat will be replaced by that copy.')) return;
+ setRestoring(true);
+ try {
+ const ok = await restoreBackup();
+ notify(ok ? 'Backup restored.' : 'There is no backup to restore yet.');
+ } catch (e) {
+ notify(e instanceof Error ? e.message : 'The backup could not be restored.');
+ }
+ setRestoring(false);
+ };
 
  const saveProfile = () => {
  updateSettings({ name: name.trim() });
@@ -413,6 +503,126 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  </div>
  </section>
  )}
+
+ <section className="card set-card">
+ <div className="set-head">
+ <span className="set-icon">
+ <Users size={18} />
+ </span>
+ <div>
+ <h3>Family &amp; team sharing</h3>
+ <p className="muted">Share your goals with family or teammates. They see your goals and progress, read only.</p>
+ </div>
+ <span className={`status-pill ${isPro ? 'is-online' : ''}`}>
+ <span className="dot" />
+ {isPro ? 'Pro plan' : 'Pro feature'}
+ </span>
+ </div>
+
+ {isPro ? (
+ <div className="set-row">
+ <div>
+ <strong>Invite someone</strong>
+ <p className="fine">Make a code and send it to the person. The code works for 30 days.</p>
+ </div>
+ <div className="set-actions">
+ <button className="btn btn-primary" onClick={() => void createShare()} disabled={shareBusy}>
+ {shareBusy ? 'Working…' : 'Create invite code'}
+ </button>
+ </div>
+ </div>
+ ) : (
+ <p className="fine">
+ Family and team sharing is part of Reminder Pro. {PRO_UPGRADE_HINT} You can still join someone else&apos;s code below.
+ </p>
+ )}
+
+ {newShare && (
+ <div className="set-row">
+ <span className="status-pill is-online">
+ <span className="dot" /> Invite code ready
+ </span>
+ <code className="reset-code share-code">{newShare}</code>
+ </div>
+ )}
+
+ {mine.length > 0 && (
+ <div className="share-list">
+ {mine.map((c) => (
+ <div key={c.code} className="set-row">
+ <div>
+ <code className="reset-code">{c.code}</code>
+ <p className="fine">Works until {new Date(c.expiresAt).toLocaleDateString()}</p>
+ </div>
+ <button className="btn btn-ghost" onClick={() => void revokeShare(c.code)} disabled={shareBusy}>
+ Revoke
+ </button>
+ </div>
+ ))}
+ </div>
+ )}
+
+ <div className="set-divider" />
+
+ <div className="set-row">
+ <label className="field grow">
+ <span>Join with a code</span>
+ <input value={joinCode} onChange={(e) => setJoinCode(e.target.value)} placeholder="FAM-XXXXXX" maxLength={12} spellCheck={false} />
+ </label>
+ <button className="btn btn-soft" onClick={() => void joinShare()} disabled={shareBusy || !joinCode.trim()}>
+ Join
+ </button>
+ </div>
+
+ {joined.length > 0 && (
+ <div className="share-list">
+ {joined.map((b) => (
+ <div key={b.code} className="set-row">
+ <div>
+ <strong>{b.ownerName}</strong>
+ <p className="fine">
+ {b.goals.length} goal{b.goals.length === 1 ? '' : 's'} · code {b.code}
+ </p>
+ </div>
+ <button className="btn btn-ghost" onClick={() => void leaveShare(b.code)} disabled={shareBusy}>
+ Leave
+ </button>
+ </div>
+ ))}
+ </div>
+ )}
+ </section>
+
+ <section className="card set-card">
+ <div className="set-head">
+ <span className="set-icon">
+ <Cloud size={18} />
+ </span>
+ <div>
+ <h3>Priority backup &amp; sync for scriptures</h3>
+ <p className="muted">Pro keeps a backup copy in Cloudflare, gives more space for your scriptures and notes, and syncs sooner across devices.</p>
+ </div>
+ <span className={`status-pill ${isPro ? 'is-online' : ''}`}>
+ <span className="dot" />
+ {isPro ? 'On' : 'Pro feature'}
+ </span>
+ </div>
+ {isPro ? (
+ <div className="set-row">
+ <div>
+ <strong>Backup copy is kept</strong>
+ <p className="fine">Every save keeps the last copy safe. You can put it back at any time. Saves and sync run faster on Pro.</p>
+ </div>
+ <div className="set-actions">
+ <button className="btn btn-ghost" onClick={() => void doRestore()} disabled={restoring}>
+ <RotateCcw size={15} /> {restoring ? 'Restoring…' : 'Restore last backup'}
+ </button>
+ </div>
+ </div>
+ ) : (
+ <p className="fine">Priority backups and sync are part of Reminder Pro. {PRO_UPGRADE_HINT}</p>
+ )}
+ </section>
 
  <section className="card set-card">
  <div className="set-head">

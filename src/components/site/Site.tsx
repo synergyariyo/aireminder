@@ -221,6 +221,7 @@ function Pricing({ go }: { go: (r: SiteRoute) => void }) {
  <ul>
  <li><Check size={15} /> Reminder 1.0 model</li>
  <li><Check size={15} /> Goals and daily check-ins</li>
+ <li><Check size={15} /> Up to 5 active goals and 3 milestones per goal</li>
  <li><Check size={15} /> Morning briefings</li>
  <li><Check size={15} /> Cloud sync on all devices</li>
  <li><Check size={15} /> Export progress reports as PDF — free for all users</li>
@@ -256,7 +257,7 @@ function Pricing({ go }: { go: (r: SiteRoute) => void }) {
 function Faq({ go }: { go: (r: SiteRoute) => void }) {
  const items: { q: string; a: string }[] = [
  { q: 'Who is AI Reminder for?', a: 'Anyone between 10 and 70 years old who has goals and needs a consistent reminder system. Students, workers, parents, retirees — if you want to stop forgetting, it is for you.' },
- { q: 'How much does it cost?', a: 'There is a free plan. Pro costs ₦3,500 per month. Pro adds the Reminder Pro model, deeper AI plans, unlimited goals and milestones, advanced analytics, priority backups and sync for scriptures, AI coaching, and family or team sharing of goals. Exporting progress reports as PDF is free for all users. New accounts get a 14-day free trial with no card.' },
+ { q: 'How much does it cost?', a: 'There is a free plan. The Free plan allows up to 5 active goals, 3 milestones per goal and 15 documents. Pro costs ₦3,500 per month. Pro adds the Reminder Pro model, deeper AI plans, unlimited goals and milestones, advanced analytics, priority backups and sync for scriptures, AI coaching, and family or team sharing of goals. Exporting progress reports as PDF is free for all users. New accounts get a 14-day free trial with no card.' },
  { q: 'Which devices does it work on?', a: 'Any phone, tablet or laptop with a browser. Sign in with your account and your goals, reminders and chat follow you everywhere.' },
  { q: 'Where is my data stored?', a: 'In the Cloudflare cloud, not on your device. Nothing is kept in the browser, so a lost or new phone does not lose your data.' },
  { q: 'I forgot my password. What do I do?', a: 'There are seven ways back in: your password, a reset code by email, a recovery question you set yourself, eight backup codes, an admin login code, an admin-set temp password, or a fresh account. On the sign-in page tap “Use a one-time code instead”, or ask the admin for help.' },
