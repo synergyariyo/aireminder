@@ -2278,6 +2278,7 @@ select {
 }
 .site-brand { display: flex; align-items: center; gap: 8px; background: none; border: 0; cursor: pointer; color: var(--text); }
 .site-brand img { width: 30px; border-radius: 8px; }
+.site-brand .ai-logo { border-radius: 9px; filter: drop-shadow(0 4px 10px rgba(79, 70, 229, 0.28)); }
 .site-nav { display: none; gap: 4px; }
 .site-nav button { background: none; border: 0; padding: 8px 12px; border-radius: 999px; cursor: pointer; color: var(--muted); font: inherit; }
 .site-nav button.active { background: var(--primary-soft); color: var(--primary); }

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { ArrowRight, Bell, Check, ChevronLeft, Menu, Moon, Sparkles, Sun, Target, Zap } from 'lucide-react';
 import { useStore } from '../../store';
+import { AILogo } from '../Logo';
 import {
  getRecoveryQuestion,
  loginWithCode,
@@ -51,7 +52,7 @@ export function SiteShell({ route, go, children }: { route: SiteRoute; go: (r: S
  <div className="site">
  <header className="site-top">
  <button className="site-brand" onClick={() => nav('home')}>
- <img src="/icon.png" alt="" />
+ <AILogo size={32} />
  <strong>AI Reminder</strong>
  </button>
  <nav className="site-nav">

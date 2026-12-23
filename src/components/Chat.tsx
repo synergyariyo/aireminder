@@ -225,19 +225,22 @@ export function Chat() {
             </div>
           )}
 
-          {state.messages.map((m) => (
-            <div key={m.id} className={`msg ${m.role}`}>
-              {m.role === 'assistant' && (
-                <div className="avatar avatar-ai">
-                  <AILogo size={30} />
+          {state.messages.map((m) =>
+            // While the reply is still empty, the typing bubble below shows the logo once.
+            m.role === 'assistant' && isBusy && !m.content && m.id === lastMsg?.id ? null : (
+              <div key={m.id} className={`msg ${m.role}`}>
+                {m.role === 'assistant' && (
+                  <div className="avatar avatar-ai">
+                    <AILogo size={30} />
+                  </div>
+                )}
+                <div className="bubble">
+                  <RichText text={m.content} />
+                  <time>{new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
                 </div>
-              )}
-              <div className="bubble">
-                <RichText text={m.content} />
-                <time>{new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
               </div>
-            </div>
-          ))}
+            )
+          )}
 
            {isBusy && !(lastMsg?.role === 'assistant' && lastMsg.content) && (
  <div className="msg assistant">
