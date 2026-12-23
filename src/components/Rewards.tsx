@@ -86,7 +86,7 @@ export function RewardsPage() {
           </div>
           <div className="badge-grid">
             {stats.badges.map(({ badge, earned }) => (
-              <div key={badge.id} className={`badge-card ${earned ? 'is-earned' : 'is-locked'}`} title={badge.verse}>
+              <div key={badge.id} className={`badge-card ${earned ? 'is-earned' : 'is-locked'}`} >
                 <span className="badge-icon">{earned ? <Star size={18} /> : <Lock size={16} />}</span>
                 <strong>{badge.days} days</strong>
                 <span className="muted small">{badge.name}</span>

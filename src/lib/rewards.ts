@@ -24,23 +24,14 @@ export interface Badge {
   id: string;
   days: number;
   name: string;
-  verse: string;
 }
 
 export const BADGES: Badge[] = [
-  { id: 'streak-7', days: 7, name: '7-Day Spark', verse: 'Let us not grow weary in doing good. — Galatians 6:9' },
-  { id: 'streak-30', days: 30, name: '30-Day Faithful', verse: 'Be faithful in little things. — Luke 16:10' },
-  { id: 'streak-90', days: 90, name: '90-Day Builder', verse: 'Whatever you do, work at it with all your heart. — Colossians 3:23' },
-  { id: 'streak-180', days: 180, name: '180-Day Steadfast', verse: 'Be steadfast and immovable. — 1 Corinthians 15:58' },
-  { id: 'streak-365', days: 365, name: '365-Day Crown', verse: 'I have fought the good fight. — 2 Timothy 4:7' },
-];
-
-export const VERSES: string[] = [
-  'Well done, good and faithful servant. — Matthew 25:21',
-  'The path of the just is as the shining light. — Proverbs 4:18',
-  'I can do all things through Christ who strengthens me. — Philippians 4:13',
-  'Let us not grow weary in doing good. — Galatians 6:9',
-  'Commit your works to the Lord. — Proverbs 16:3',
+  { id: 'streak-7', days: 7, name: '7-Day Spark' },
+  { id: 'streak-30', days: 30, name: '30-Day Faithful' },
+  { id: 'streak-90', days: 90, name: '90-Day Builder' },
+  { id: 'streak-180', days: 180, name: '180-Day Steadfast' },
+  { id: 'streak-365', days: 365, name: '365-Day Crown' },
 ];
 
 export interface Perk {
@@ -64,10 +55,6 @@ export const THEME_RANKS: Record<string, number> = {
   blossom: 2,
   midnight: 3,
 };
-
-export function pickVerse(): string {
-  return VERSES[Math.floor(Math.random() * VERSES.length)];
-}
 
 export function emptyRewards(): Rewards {
   return {

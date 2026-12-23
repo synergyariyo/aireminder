@@ -327,8 +327,8 @@ export async function resolveCode(request, env) {
 
 /* ---------------- Plan limits (must match src/lib/plan.ts) ---------------- */
 
-export const FREE_GOAL_LIMIT = 5;
-export const FREE_MILESTONE_LIMIT = 3;
+export const FREE_GOAL_LIMIT = 10;
+export const FREE_MILESTONE_LIMIT = 4;
 export const FREE_DOC_LIMIT = 15;
 export const PRO_DOC_LIMIT = 50;
 

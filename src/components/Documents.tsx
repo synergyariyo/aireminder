@@ -49,7 +49,7 @@ export function Documents() {
         <div>
           <p className="eyebrow">Knowledge</p>
           <h1>Documents</h1>
-          <p className="sub">Add notes, plans, scriptures and lists. Your agent reads them when it answers you in chat.</p>
+          <p className="sub"> Add notes, plans, scriptures and lists. Your agent reads them when it answers you in chat.</p>
           <p className="plan-note">
             {isPro ? 'Reminder Pro' : 'Free plan'}: {state.docs.length} of {lim.docs} documents · {usedChars.toLocaleString()} of {lim.docChars.toLocaleString()} characters.
             {isPro ? ' Priority backup and sync are on for your scriptures and notes.' : ` Pro gives up to ${planLimits('pro').docs} documents and priority backup for scriptures. ${PRO_UPGRADE_HINT}`}

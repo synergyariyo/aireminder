@@ -86,7 +86,6 @@ export function Celebration() {
         <p className="eyebrow">A win for you</p>
         <h2>{celebration.title}</h2>
         <p className="celebrate-msg">{celebration.message}</p>
-        <blockquote>{celebration.verse}</blockquote>
         <button className="btn btn-primary btn-block" onClick={dismissCelebration}>
           Keep going
         </button>

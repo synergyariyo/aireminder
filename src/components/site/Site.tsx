@@ -147,7 +147,7 @@ function Home({ go }: { go: (r: SiteRoute) => void }) {
  <div className="site-card">
  <Sparkles size={20} />
  <h3>Reminder Pro</h3>
- <p>Deeper thinking, richer plans, milestone breakdowns for long goals.</p>
+ <p>Deeper thinking and richer daily and weekly plans.</p>
  </div>
  <div className="site-card">
  <Bell size={20} />
@@ -221,10 +221,11 @@ function Pricing({ go }: { go: (r: SiteRoute) => void }) {
  <ul>
  <li><Check size={15} /> Reminder 1.0 model</li>
  <li><Check size={15} /> Goals and daily check-ins</li>
- <li><Check size={15} /> Up to 5 active goals and 3 milestones per goal</li>
+ <li><Check size={15} /> Up to 10 active goals and 4 milestones per goal</li>
+ <li><Check size={15} /> Break any goal into milestones with AI</li>
  <li><Check size={15} /> Morning briefings</li>
  <li><Check size={15} /> Cloud sync on all devices</li>
- <li><Check size={15} /> Export progress reports as PDF — free for all users</li>
+ <li><Check size={15} /> Export progress reports as PDF</li>
  </ul>
  <button className="btn btn-ghost btn-block" onClick={() => go('signup')}>Start free</button>
  </div>
@@ -232,17 +233,13 @@ function Pricing({ go }: { go: (r: SiteRoute) => void }) {
  <h3>Pro</h3>
  <p className="price">₦3,500<span>/month</span></p>
  <ul>
- <li><Check size={15} /> Everything in Free</li>
- <li><Check size={15} /> <strong>Deeper AI plans</strong> — full daily and weekly plans from Reminder Pro</li>
+ <li><Check size={15} /> <strong>Everything in Free</strong></li>
  <li><Check size={15} /> <strong>Unlimited goals and milestones</strong></li>
- <li><Check size={15} /> <strong>Advanced analytics</strong> — trends, streak charts and monthly reports</li>
- <li><Check size={15} /> <strong>Priority backups and sync across devices</strong> — scriptures only</li>
- <li><Check size={15} /> <strong>AI coaching</strong> — check-ins and accountability nudges</li>
- <li><Check size={15} /> <strong>Family and team sharing</strong> of goals</li>
- <li><Check size={15} /> Reminder Pro model</li>
- <li><Check size={15} /> Milestone breakdowns for long goals</li>
- <li><Check size={15} /> Priority check-ins in Live mode</li>
- <li><Check size={15} /> Bring your own API key</li>
+ <li><Check size={15} /> <strong>Deeper AI plans</strong> — the Reminder Pro model</li>
+ <li><Check size={15} /> <strong>AI coaching</strong> — one win, one risk, one next step</li>
+ <li><Check size={15} /> <strong>Advanced analytics</strong> — trends, streaks and monthly reports</li>
+ <li><Check size={15} /> <strong>Family and team sharing</strong> — invite others to see your goals</li>
+ <li><Check size={15} /> <strong>Priority backup and faster sync</strong> — for your scriptures and notes</li>
  </ul>
  <button className="btn btn-primary btn-block" onClick={() => go('signup')}>Start Pro trial</button>
  </div>
@@ -257,7 +254,7 @@ function Pricing({ go }: { go: (r: SiteRoute) => void }) {
 function Faq({ go }: { go: (r: SiteRoute) => void }) {
  const items: { q: string; a: string }[] = [
  { q: 'Who is AI Reminder for?', a: 'Anyone between 10 and 70 years old who has goals and needs a consistent reminder system. Students, workers, parents, retirees — if you want to stop forgetting, it is for you.' },
- { q: 'How much does it cost?', a: 'There is a free plan. The Free plan allows up to 5 active goals, 3 milestones per goal and 15 documents. Pro costs ₦3,500 per month. Pro adds the Reminder Pro model, deeper AI plans, unlimited goals and milestones, advanced analytics, priority backups and sync for scriptures, AI coaching, and family or team sharing of goals. Exporting progress reports as PDF is free for all users. New accounts get a 14-day free trial with no card.' },
+   { q: 'How much does it cost?', a: 'There is a free plan. The Free plan allows up to 10 active goals, 4 milestones per goal and 15 documents. Pro costs ₦3,500 per month. Pro adds unlimited goals and milestones, deeper AI plans from Reminder Pro, AI coaching, advanced analytics, family and team sharing, and priority backup and faster sync for scriptures and notes. Exporting progress reports as PDF is free for all users. New accounts get a 14-day free trial with no card.' },
  { q: 'Which devices does it work on?', a: 'Any phone, tablet or laptop with a browser. Sign in with your account and your goals, reminders and chat follow you everywhere.' },
  { q: 'Where is my data stored?', a: 'In the Cloudflare cloud, not on your device. Nothing is kept in the browser, so a lost or new phone does not lose your data.' },
  { q: 'I forgot my password. What do I do?', a: 'There are seven ways back in: your password, a reset code by email, a recovery question you set yourself, eight backup codes, an admin login code, an admin-set temp password, or a fresh account. On the sign-in page tap “Use a one-time code instead”, or ask the admin for help.' },
@@ -321,7 +318,7 @@ function Trial({ go }: { go: (r: SiteRoute) => void }) {
  <ul className="site-results">
  <li><Check size={15} /> Your first goal set up in minutes</li>
  <li><Check size={15} /> Daily reminders that actually arrive</li>
- <li><Check size={15} /> Milestone view for long goals (Pro)</li>
+ <li><Check size={15} /> Milestone view for long goals</li>
  </ul>
  <button className="btn btn-primary btn-lg" onClick={() => go('signup')}>
  Claim my free trial <ArrowRight size={17} />

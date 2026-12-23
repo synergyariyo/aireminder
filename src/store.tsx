@@ -14,7 +14,7 @@ import {
 } from './types';
 import { dayKey, hhmm } from './lib/date';
 import { goalDoneNow, goalProgress, todayItems } from './lib/calc';
-import { PERKS, WEEKLY_BONUS_POINTS, emptyRewards, normalizeRewards, pickVerse, rewardStats, weeklyProgress } from './lib/rewards';
+import { PERKS, WEEKLY_BONUS_POINTS, emptyRewards, normalizeRewards, rewardStats, weeklyProgress } from './lib/rewards';
 import { chatWithAgent, generateBriefing, generateCoach, generateNudge, guessCategory, suggestMilestones, type ChatTurn, type ToolCtx } from './lib/ai';
 import { getMe, loadBackupData, loadCloudData, loadCloudSettings, loadMissedReminders, logRemindersSent, login as apiLogin, logout as apiLogout, signup as apiSignup, saveCloudData, saveCloudSettings, type AccountUser } from './lib/cloud';
 import { activeGoalCount, planLimits, type Plan } from './lib/plan';
@@ -107,7 +107,6 @@ export interface Celebration {
   kind: 'badge' | 'rank' | 'weekly' | 'daily' | 'perk';
   title: string;
   message: string;
-  verse: string;
 }
 
 interface StoreValue {
@@ -621,7 +620,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             kind: 'rank',
             title: `New rank: ${stats.rank.name}!`,
             message: top ? `You also earned the ${top.days}-day badge: ${top.name}.` : stats.rank.blurb,
-            verse: top ? top.verse : pickVerse(),
           });
         } else if (top) {
           setCelebration({
@@ -629,7 +627,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             kind: 'badge',
             title: `${top.days}-day streak!`,
             message: `You earned the ${top.name} badge. Keep the fire alive.`,
-            verse: top.verse,
           });
         }
         apply((s) => ({ ...s, rewards: { ...s.rewards, ...patch } }));
@@ -644,7 +641,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           kind: 'daily',
           title: 'All goals done today!',
           message: 'You finished every goal for today. That is a win.',
-          verse: pickVerse(),
         });
         apply((s) => ({ ...s, rewards: { ...s.rewards, lastDailyWin: today } }));
       }
@@ -674,7 +670,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       kind: 'weekly',
       title: 'Weekly bonus claimed!',
       message: `You finished ${wp.percent}% of your goals this week. +${WEEKLY_BONUS_POINTS} points.`,
-      verse: pickVerse(),
     });
     void pushCloudData().catch(() => undefined);
   }, [apply, notify, pushCloudData]);
@@ -705,7 +700,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         kind: 'perk',
         title: `Reward claimed: ${perk.title}`,
         message: `Your code is ${code}. Show it to the admin or our partner to use it.`,
-        verse: pickVerse(),
       });
       void pushCloudData().catch(() => undefined);
     },
@@ -831,12 +825,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  const autoMilestones = useCallback(
  async (goalId: string) => {
  const settings = stateRef.current.settings;
- if (planLimits(settings.plan).milestones === 0 || !planLimits(settings.plan).pro) {
- notify('AI milestone breakdowns are part of Reminder Pro. Ask the admin to upgrade your plan.');
+ const lim = planLimits(settings.plan);
+ const existing = stateRef.current.goals.find((g) => g.id === goalId)?.milestones?.length || 0;
+ const room = lim.pro ? 30 : Math.max(0, lim.milestones - existing);
+ if (room <= 0) {
+ notify(`The Free plan allows up to ${lim.milestones} milestones per goal. Upgrade to Pro for unlimited milestones.`);
  return;
  }
  try {
- const list = await suggestMilestones(settings, stateRef.current.goals.find((g) => g.id === goalId)?.title || '');
+ const all = await suggestMilestones(settings, stateRef.current.goals.find((g) => g.id === goalId)?.title || '');
+ const list = all.slice(0, room);
  apply((s) => ({
  ...s,
  goals: s.goals.map((g) =>
@@ -845,7 +843,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  : g
  ),
  }));
- setPopup({ id: uid(), text: `Added ${list.length} milestones to your goal.`, auto: true });
+ const note = list.length < all.length ? ` (Free plan limit: ${lim.milestones} milestones per goal.)` : '';
+ setPopup({ id: uid(), text: `Added ${list.length} milestones to your goal.${note}`, auto: true });
  } catch (e) {
  setPopup({ id: uid(), text: e instanceof Error ? e.message : 'The milestones could not be created. Please try again.', auto: true });
  }
@@ -947,11 +946,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  if (!milestones.length) return 'No milestones were provided.';
  const mlim = planLimits(cur.settings.plan);
  const existing = goal.milestones?.length || 0;
- if (!mlim.pro && milestones.length > mlim.milestones && milestones.length > existing) {
- return `The Free plan allows up to ${mlim.milestones} milestones per goal, so the milestones were not saved. Tell the user to upgrade to Pro for unlimited milestones.`;
- }
- apply((s) => ({ ...s, goals: s.goals.map((g) => (g.id === goal.id ? { ...g, milestones } : g)) }));
- return `Set ${milestones.length} milestones for "${goal.title}". ${milestones.filter((m) => m.done).length} are already done.`;
+ const capped = mlim.pro ? milestones : milestones.slice(0, Math.max(mlim.milestones, existing));
+ if (!capped.length) return 'No milestones were provided.';
+ apply((s) => ({ ...s, goals: s.goals.map((g) => (g.id === goal.id ? { ...g, milestones: capped } : g)) }));
+ const cut = capped.length < milestones.length ? ` The Free plan allows up to ${mlim.milestones} milestones per goal.` : '';
+ return `Set ${capped.length} milestones for "${goal.title}". ${capped.filter((m) => m.done).length} are already done.${cut}`;
  }
  case 'get_progress': {
           const active = cur.goals.filter((g) => !g.archived);

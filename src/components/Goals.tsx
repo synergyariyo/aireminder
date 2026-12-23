@@ -352,10 +352,6 @@ export function Goals() {
  type="button" className="btn btn-soft milestone-auto"
  disabled={busyMilestone !== null}
  onClick={async () => {
- if (!isPro) {
- notify(`AI milestone breakdowns are part of Reminder Pro. ${PRO_UPGRADE_HINT}`);
- return;
- }
  setBusyMilestone(g.id);
  try {
  await autoMilestones(g.id);
@@ -364,8 +360,8 @@ export function Goals() {
  }
  }}
  >
- {isPro ? <Sparkles size={13} /> : <Lock size={13} />}
- {busyMilestone === g.id ? 'Breaking it down…' : isPro ? 'Break into milestones with AI' : 'Break into milestones with AI (Pro)'}
+ <Sparkles size={13} />
+ {busyMilestone === g.id ? 'Breaking it down…' : 'Break into milestones with AI'}
  </button>
  </>
  )}
@@ -391,7 +387,7 @@ export function Goals() {
           <p className="sub">Define what matters. Check it off. Watch the progress grow.</p>
           {!isPro && (
             <p className="plan-note">
-              Free plan: {counts.all} of {FREE_GOAL_LIMIT} active goals, up to {FREE_MILESTONE_LIMIT} milestones per goal. Pro gives unlimited goals and milestones. {PRO_UPGRADE_HINT}
+              Free plan: {counts.all} of {FREE_GOAL_LIMIT} active goals, up to {FREE_MILESTONE_LIMIT} milestones per goal. AI milestone breakdown is free. Pro gives unlimited goals and milestones. {PRO_UPGRADE_HINT}
             </p>
           )}
         </div>

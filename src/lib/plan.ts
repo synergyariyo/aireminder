@@ -1,8 +1,8 @@
 import type { Goal, Milestone } from '../types';
 
 /** Limits of the Free plan. Must match functions/_shared.js. */
-export const FREE_GOAL_LIMIT = 5;
-export const FREE_MILESTONE_LIMIT = 3;
+export const FREE_GOAL_LIMIT = 10;
+export const FREE_MILESTONE_LIMIT = 4;
 export const FREE_DOC_LIMIT = 15;
 export const PRO_DOC_LIMIT = 50;
 export const FREE_DOC_CHARS = 100000;
