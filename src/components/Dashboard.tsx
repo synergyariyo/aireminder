@@ -1,8 +1,10 @@
 import { useState } from 'react';
-import { CalendarCheck, Check, Flame, MessageCircle, Plus, Sparkles, Target, TrendingUp } from 'lucide-react';
+import { CalendarCheck, Check, Download, Flame, MessageCircle, Plus, Sparkles, Target, TrendingUp } from 'lucide-react';
 import { useStore } from '../store';
 import { buildReport, dayStreak, goalProgress, todayItems, weekCheckinCount, weeklyItems, type RangeKey } from '../lib/calc';
 import { addDays, dayKey, fmtLongDate, greeting } from '../lib/date';
+import { downloadReportPdf } from '../lib/pdf';
+import { answerStreaks } from '../lib/history';
 import { CADENCE_LABEL, CATEGORY_COLORS, TIME_SLOT_LABEL, goalTimeOfDay } from '../lib/util';
 import type { Category, Goal } from '../types';
 import { GoalModal } from './GoalModal';
@@ -59,6 +61,32 @@ export function Dashboard({ onOpenChat }: { onOpenChat: () => void }) {
     }
   };
 
+  // Free for every user: save the dashboard report as a PDF file.
+  const handleExportPdf = () => {
+    const rangeLabel = range === 'custom'
+      ? `${customStart || '…'} to ${customEnd || '…'}`
+      : RANGES.find((r) => r.id === range)?.label || range;
+    downloadReportPdf({
+      name,
+      generatedAt: now,
+      rangeLabel,
+      total: report.total,
+      activeDays: report.activeDays,
+      topGoal: report.topGoal ? report.topGoal.title : 'None yet',
+      topGoalCount: report.topGoal ? report.topGoal.count : 0,
+      currentStreak: streak,
+      bestStreak: answerStreaks(checkins, now).best,
+      weekCount,
+      activeCount: active.length,
+      doneToday,
+      totalToday: today.length,
+      buckets: report.buckets.map((b) => ({ key: b.key, label: b.label, count: b.count, isNow: b.isNow })),
+      goals: progressList.map(({ goal, p }) => ({ title: goal.title, percent: p.percent })),
+      today: today.map((t) => ({ title: t.goal.title, done: t.done })),
+    });
+    notify('PDF report saved to your downloads.');
+  };
+
   const R = 26;
   const C = 2 * Math.PI * R;
 
@@ -74,6 +102,9 @@ export function Dashboard({ onOpenChat }: { onOpenChat: () => void }) {
           <p className="sub">Here is your progress today. Small steps every day add up.</p>
         </div>
         <div className="head-actions">
+          <button className="btn btn-soft" onClick={handleExportPdf} title="Download this report as a PDF file. Free for all users.">
+            <Download size={16} /> Export PDF
+          </button>
           <button className="btn btn-ghost" onClick={() => setShowAdd(true)}>
             <Plus size={16} /> New goal
           </button>
