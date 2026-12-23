@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowRight, Bell, Check, ChevronLeft, Menu, Moon, Sparkles, Sun, Target, Zap } from 'lucide-react';
+import { ArrowRight, Check, ChevronLeft, Menu, Moon, Sparkles, Sun, Target } from 'lucide-react';
 import { useStore } from '../../store';
 import { AILogo } from '../Logo';
 import { DemoShot } from './DemoShot';
