@@ -220,9 +220,10 @@ function Pricing({ go }: { go: (r: SiteRoute) => void }) {
  <p className="price">₦0<span>/month</span></p>
  <ul>
  <li><Check size={15} /> Reminder 1.0 model</li>
- <li><Check size={15} /> Unlimited goals and check-ins</li>
+ <li><Check size={15} /> Goals and daily check-ins</li>
  <li><Check size={15} /> Morning briefings</li>
  <li><Check size={15} /> Cloud sync on all devices</li>
+ <li><Check size={15} /> Export progress reports as PDF — free for all users</li>
  </ul>
  <button className="btn btn-ghost btn-block" onClick={() => go('signup')}>Start free</button>
  </div>
@@ -231,6 +232,12 @@ function Pricing({ go }: { go: (r: SiteRoute) => void }) {
  <p className="price">₦3,500<span>/month</span></p>
  <ul>
  <li><Check size={15} /> Everything in Free</li>
+ <li><Check size={15} /> <strong>Deeper AI plans</strong> — full daily and weekly plans from Reminder Pro</li>
+ <li><Check size={15} /> <strong>Unlimited goals and milestones</strong></li>
+ <li><Check size={15} /> <strong>Advanced analytics</strong> — trends, streak charts and monthly reports</li>
+ <li><Check size={15} /> <strong>Priority backups and sync across devices</strong> — scriptures only</li>
+ <li><Check size={15} /> <strong>AI coaching</strong> — check-ins and accountability nudges</li>
+ <li><Check size={15} /> <strong>Family and team sharing</strong> of goals</li>
  <li><Check size={15} /> Reminder Pro model</li>
  <li><Check size={15} /> Milestone breakdowns for long goals</li>
  <li><Check size={15} /> Priority check-ins in Live mode</li>
@@ -239,7 +246,7 @@ function Pricing({ go }: { go: (r: SiteRoute) => void }) {
  <button className="btn btn-primary btn-block" onClick={() => go('signup')}>Start Pro trial</button>
  </div>
  </div>
- <p className="fine">Prices are set by the admin. Your account plan can be upgraded at any time.</p>
+ <p className="fine">Export progress reports as PDF is free for every user. Prices are set by the admin. Your account plan can be upgraded at any time.</p>
  </section>
  );
 }
@@ -249,7 +256,7 @@ function Pricing({ go }: { go: (r: SiteRoute) => void }) {
 function Faq({ go }: { go: (r: SiteRoute) => void }) {
  const items: { q: string; a: string }[] = [
  { q: 'Who is AI Reminder for?', a: 'Anyone between 10 and 70 years old who has goals and needs a consistent reminder system. Students, workers, parents, retirees — if you want to stop forgetting, it is for you.' },
- { q: 'How much does it cost?', a: 'There is a free plan. Pro costs ₦3,500 per month and adds the Reminder Pro model and milestone breakdowns. New accounts get a 14-day free trial with no card.' },
+ { q: 'How much does it cost?', a: 'There is a free plan. Pro costs ₦3,500 per month. Pro adds the Reminder Pro model, deeper AI plans, unlimited goals and milestones, advanced analytics, priority backups and sync for scriptures, AI coaching, and family or team sharing of goals. Exporting progress reports as PDF is free for all users. New accounts get a 14-day free trial with no card.' },
  { q: 'Which devices does it work on?', a: 'Any phone, tablet or laptop with a browser. Sign in with your account and your goals, reminders and chat follow you everywhere.' },
  { q: 'Where is my data stored?', a: 'In the Cloudflare cloud, not on your device. Nothing is kept in the browser, so a lost or new phone does not lose your data.' },
  { q: 'I forgot my password. What do I do?', a: 'There are seven ways back in: your password, a reset code by email, a recovery question you set yourself, eight backup codes, an admin login code, an admin-set temp password, or a fresh account. On the sign-in page tap “Use a one-time code instead”, or ask the admin for help.' },
