@@ -3,7 +3,7 @@ export type Cadence = 'daily' | 'weekly' | 'monthly' | 'yearly' | 'every10years'
 export const CATEGORIES = ['Business', 'Health', 'Faith', 'Learning', 'Finance', 'Personal'] as const;
 export type Category = (typeof CATEGORIES)[number];
 
-export type Tab = 'dashboard' | 'goals' | 'rewards' | 'chat' | 'docs' | 'settings' | 'admin';
+export type Tab = 'dashboard' | 'goals' | 'history' | 'rewards' | 'chat' | 'docs' | 'settings' | 'admin';
 
 export interface Milestone {
  id: string;

@@ -16,7 +16,7 @@ import { dayKey, hhmm } from './lib/date';
 import { goalDoneNow, goalProgress, todayItems } from './lib/calc';
 import { PERKS, WEEKLY_BONUS_POINTS, emptyRewards, normalizeRewards, pickVerse, rewardStats, weeklyProgress } from './lib/rewards';
 import { chatWithAgent, generateBriefing, generateNudge, guessCategory, suggestMilestones, type ChatTurn, type ToolCtx } from './lib/ai';
-import { getMe, loadCloudData, loadCloudSettings, loadMissedReminders, login as apiLogin, logout as apiLogout, signup as apiSignup, saveCloudData, saveCloudSettings, type AccountUser } from './lib/cloud';
+import { getMe, loadCloudData, loadCloudSettings, loadMissedReminders, logRemindersSent, login as apiLogin, logout as apiLogout, signup as apiSignup, saveCloudData, saveCloudSettings, type AccountUser } from './lib/cloud';
 import { speak, speakMore, stopSpeaking } from './lib/speech';
 import { inferTimeOfDay, uid } from './lib/util';
 import { notifyPermission, savePushSubscription, showNotification } from './lib/notify';
@@ -1056,6 +1056,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const title = `AI Reminder · ${g.title}`;
         const body = g.notes ? `${g.notes}` : `It is time for: ${g.title}`;
         showNotification(title, body, `goal-${g.id}`);
+        // Save this reminder to the history in Cloudflare, for the History page.
+        void logRemindersSent([{ goalId: g.id, title: g.title, date: today, at: Date.now() }]);
         if (s.settings.speakReplies) {
           speak(`Reminder. It is time for ${g.title}. ${g.notes || ''}`, { voiceURI: s.settings.voiceURI, pitch: s.settings.voicePitch, rate: s.settings.voiceRate });
         }

@@ -300,6 +300,60 @@ export async function saveCloudData(data: Partial<CloudData>): Promise<number> {
  return Number(j?.updatedAt) || Date.now();
 }
 
+/* ---------------- Reminder history ---------------- */
+
+export interface SentReminder {
+ id: string;
+ goalId: string;
+ title: string;
+ /** Local day, format YYYY-MM-DD */
+ date: string;
+ /** Time the reminder was sent, in milliseconds. */
+ at: number;
+}
+
+function cleanSent(input: any): SentReminder[] {
+ if (!Array.isArray(input)) return [];
+ const out: SentReminder[] = [];
+ for (const e of input) {
+ const goalId = String(e?.goalId || '').slice(0, 40);
+ const date = String(e?.date || '');
+ if (!goalId || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+ out.push({
+ id: String(e?.id || `${goalId}:${date}`).slice(0, 80),
+ goalId,
+ title: String(e?.title || 'Goal').slice(0, 140),
+ date,
+ at: Number(e?.at) || 0,
+ });
+ }
+ return out;
+}
+
+/** Load the reminders sent for the signed-in user. */
+export async function loadReminderHistory(): Promise<SentReminder[]> {
+ try {
+ const res = await callRaw('GET', '/history');
+ if (!res.ok) return [];
+ const j: any = await res.json().catch(() => null);
+ return cleanSent(j?.sent).sort((a, b) => a.at - b.at);
+ } catch {
+ return [];
+ }
+}
+
+/** Save reminders the app sent (while open) to the history in Cloudflare. */
+export async function logRemindersSent(
+ entries: { goalId: string; title: string; date: string; at?: number }[]
+): Promise<void> {
+ if (!entries.length) return;
+ try {
+ await callRaw('POST', '/history', { entries: entries.map((e) => ({ ...e, at: e.at || Date.now() })) });
+ } catch {
+ /* the history page still works from saved check-ins */
+ }
+}
+
 /** Read a web page through Cloudflare so CORS never blocks us. */
 export async function cloudReadUrl(url: string): Promise<{ title: string; text: string }> {
  const res = await call('POST', '/read', { url });

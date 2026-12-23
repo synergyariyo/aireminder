@@ -31,6 +31,7 @@ async function serveAsset(env, request) {
 import { onRequestGet as getSettings, onRequestPut as putSettings } from '../functions/api/settings.js';
 import { onRequestPost as postAi } from '../functions/api/ai.js';
 import { onRequestGet as getData, onRequestPut as putData, onRequestMissed as getMissed } from '../functions/api/data.js';
+import { onRequestGet as getHistory, onRequestPost as postHistory, cleanReminderEntries, mergeReminderEntries } from '../functions/api/history.js';
 import { onRequestPost as postRead } from '../functions/api/read.js';
 import { onRequestPost as postTranscribe } from '../functions/api/transcribe.js';
 import { onRequestPost as postAuth, onRequestDelete as deleteAuth, onRequestGet as getMe } from '../functions/api/auth.js';
@@ -116,7 +117,20 @@ async function scheduled(controller, env) {
  }
  }
  }
- // 2) Save the missed reminders so the app can show and speak them when it opens.
+ // 2) Add each sent reminder to the user's history list, for the History page in the app.
+ try {
+ const hkey = 'hist:' + String(email).toLowerCase();
+ const hraw = await env.REMINDER_KV.get(hkey);
+ const hold = hraw ? JSON.parse(hraw) : [];
+ const fresh = cleanReminderEntries(
+ fired.map((f) => ({ goalId: f.id, title: f.title, date: today, at: now.getTime() }))
+ );
+ const merged = mergeReminderEntries(hold, fresh);
+ await env.REMINDER_KV.put(hkey, JSON.stringify(merged));
+ } catch {
+ /* best effort */
+ }
+ // 3) Save the missed reminders so the app can show and speak them when it opens.
  try {
  const raw = await env.REMINDER_KV.get('missed:' + email);
  const list = raw ? JSON.parse(raw) : [];
@@ -173,6 +187,11 @@ export default {
  }
  if (path === '/api/data/missed') {
  if (request.method === 'GET') return getMissed({ request, env });
+ return json({ error: 'Method not allowed.' }, 405);
+ }
+ if (path === '/api/history') {
+ if (request.method === 'GET') return getHistory({ request, env });
+ if (request.method === 'POST') return postHistory({ request, env });
  return json({ error: 'Method not allowed.' }, 405);
  }
  if (path === '/api/push') {
