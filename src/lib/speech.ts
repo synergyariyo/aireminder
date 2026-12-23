@@ -5,11 +5,65 @@ let speakSeq = 0;
 let watchdog: number | undefined;
 let queue: string[] = [];
 let running = false;
-let spokenRecent = '';
+// Every piece of text the AI spoke in the last 30 seconds, with the time it started.
+// Live mode uses this to tell the AI's own voice apart from the user's voice.
+const spokenLog: { text: string; at: number }[] = [];
+const ECHO_MEMORY_MS = 30000;
 
 /** The words the AI spoke recently. Live mode uses this to ignore its own voice. */
 export function recentSpoken(): string {
- return spokenRecent;
+ const cutoff = Date.now() - ECHO_MEMORY_MS;
+ while (spokenLog.length && spokenLog[0].at < cutoff) spokenLog.shift();
+ return spokenLog.map((e) => e.text).join(' ').slice(-4000);
+}
+
+function tokenize(s: string): string[] {
+ return s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+}
+
+/**
+ * True when a voice transcript is only the AI's own voice coming back through
+ * the microphone. Live mode calls this before it sends anything, so a reply is
+ * never sent again as if the user said it.
+ */
+export function isEchoOfAiSpeech(transcript: string): boolean {
+ const t = tokenize(transcript);
+ if (!t.length) return true;
+ const ai = tokenize(recentSpoken());
+ if (!ai.length) return false;
+ const n = t.length;
+ // Short words like "yes" or "ok" are normal talk. Treat them as echo only when
+ // the AI said the same words a moment ago.
+ if (n <= 2) {
+ // Only right after the AI spoke. A later "yes" or "ok" is the user.
+ const lastAt = spokenLog.length ? spokenLog[spokenLog.length - 1].at : 0;
+ if (!speaking && Date.now() - lastAt > 5000) return false;
+ const tail = ai.slice(-14);
+ return t.every((w) => tail.includes(w));
+ }
+ // Slide a window over the AI words and count how many transcript words it holds.
+ // Voice typing is not exact, so some words can be missed or changed.
+ const span = ai.slice(-700);
+ const win = Math.max(n + 4, Math.ceil(n * 1.5));
+ const step = Math.max(1, Math.floor(n / 3));
+ let best = 0;
+ for (let start = 0; start < span.length; start += step) {
+ const seen = new Map<string, number>();
+ for (let j = start; j < Math.min(span.length, start + win); j++) {
+ seen.set(span[j], (seen.get(span[j]) ?? 0) + 1);
+ }
+ let hit = 0;
+ for (const w of t) {
+ const c = seen.get(w) ?? 0;
+ if (c > 0) {
+ hit++;
+ seen.set(w, c - 1);
+ }
+ }
+ if (hit > best) best = hit;
+ if (best / n >= 0.75) break;
+ }
+ return best / n >= 0.55;
 }
 const speakingListeners = new Set<(s: boolean) => void>();
 
@@ -108,7 +162,9 @@ export function speak(text: string, opts: SpeakOptions = {}): void {
  opts.onEnd?.();
  return;
  }
- queue.push(clean.slice(0, 1200));
+ const chunk = clean.slice(0, 1200);
+ queue.push(chunk);
+ spokenLog.push({ text: chunk, at: Date.now() });
  pump(opts);
 }
 
@@ -122,6 +178,7 @@ export function speakMore(text: string, opts: SpeakOptions = {}): void {
  if (!clean) return;
  if (!window.speechSynthesis) return;
  queue.push(clean);
+ spokenLog.push({ text: clean, at: Date.now() });
  pump(opts);
 }
 
@@ -135,7 +192,8 @@ function pump(opts: SpeakOptions): void {
 function runUtterance(clean: string, opts: SpeakOptions): void {
  const synth = window.speechSynthesis;
  running = true;
- spokenRecent = (spokenRecent + ' ' + clean).slice(-500);
+ spokenLog.push({ text: clean, at: Date.now() });
+ if (spokenLog.length > 200) spokenLog.shift();
  const u = new SpeechSynthesisUtterance(clean);
  const voice = pickVoice(synth.getVoices(), opts.voiceURI);
  if (voice) u.voice = voice;
@@ -167,11 +225,10 @@ function runUtterance(clean: string, opts: SpeakOptions): void {
  synth.speak(u);
 }
 
-export function stopSpeaking(): void {
+ export function stopSpeaking(): void {
  speakSeq++;
  queue = [];
  running = false;
- spokenRecent = '';
  window.clearTimeout(watchdog);
  try {
  window.speechSynthesis?.cancel();
