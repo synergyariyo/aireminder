@@ -9,14 +9,73 @@ const BRANDED_MODELS = [
 ];
 
 // Branded id -> real provider model. The admin can change the real models.
-function realModel(id, shared) {
+export function realModel(id, shared) {
  if (id === 'reminder-pro') return (shared && shared.proModel) || 'brewkeg-pro';
  return (shared && shared.model) || 'brewkeg-nano';
 }
 
+/** Build the full target URL from a saved base URL and a route path. Null when the URL is not valid. */
+export function providerUrl(base, path) {
+ try {
+ const target = new URL(String(base || '').replace(/\/+$/, '') + path);
+ if (target.protocol !== 'https:' && target.protocol !== 'http:') return null;
+ return target;
+ } catch {
+ return null;
+ }
+}
+
+/** Send one request to a provider. Returns the Response, or null when the network fails. */
+export async function sendToProvider(target, method, key, body) {
+ const headers = { Authorization: 'Bearer ' + key };
+ const init = { method, headers };
+ if (method === 'POST') {
+ headers['Content-Type'] = 'application/json';
+ init.body = JSON.stringify(body);
+ }
+ try {
+ return await fetch(target.toString(), init);
+ } catch {
+ return null;
+ }
+}
+
+/** Stream the provider answer straight back to the user. */
+export function relay(res) {
+ const contentType = res.headers.get('content-type') || 'application/json; charset=utf-8';
+ return new Response(res.body, {
+ status: res.status,
+ headers: {
+ 'Content-Type': contentType,
+ 'Cache-Control': 'no-store',
+ },
+ });
+}
+
+async function readSaved(env, code) {
+ try {
+ const raw = await env.REMINDER_KV.get(await storageKey(code));
+ const s = raw ? JSON.parse(raw) : null;
+ return s && typeof s === 'object' ? s : null;
+ } catch {
+ return null;
+ }
+}
+
+async function readShared(env) {
+ try {
+ const raw = await env.REMINDER_KV.get('admin:shared');
+ const s = raw ? JSON.parse(raw) : null;
+ return s && typeof s === 'object' ? s : null;
+ } catch {
+ return null;
+ }
+}
+
 // POST /api/ai
 // Body: { path: "/models" | "/chat/completions", body?: {...} }
-// Sign in first. Uses the user's own key when they saved one, else the admin shared key.
+// Sign in first. Uses the user's own key when it works, else the admin shared key.
+// A broken or old own key never blocks the shared key: we fall back to it automatically.
 export async function onRequestPost(context) {
  const { request, env } = context;
  if (!env.REMINDER_KV) return json({ error: 'Cloudflare storage is not set up yet.' }, 503);
@@ -36,44 +95,33 @@ export async function onRequestPost(context) {
  if (!method) return json({ error: 'Unsupported AI route.' }, 400);
 
  // Load the user's own connection (optional) and the admin shared connection.
- let own = null;
- try {
- const raw = await env.REMINDER_KV.get(await storageKey(code));
- if (raw) own = JSON.parse(raw);
- } catch {
- own = null;
- }
- let shared = null;
- try {
- const rawShared = await env.REMINDER_KV.get('admin:shared');
- if (rawShared) shared = JSON.parse(rawShared);
- } catch {
- shared = null;
- }
-
- const useOwn = !!(own && own.apiBaseUrl && own.apiKey);
- const base = useOwn ? own.apiBaseUrl : shared && shared.apiBaseUrl;
- const key = useOwn ? own.apiKey : shared && shared.apiKey;
- if (!base || !key) {
+ const own = await readSaved(env, code);
+ const shared = await readShared(env);
+ const ownOk = !!(own && own.apiBaseUrl && own.apiKey);
+ const sharedOk = !!(shared && shared.apiBaseUrl && shared.apiKey);
+ if (!ownOk && !sharedOk) {
  return json({ error: 'The AI is not connected yet. Ask the admin to add the shared key.' }, 503);
  }
 
  // Models list: branded names for shared-key users, real list only for own-key users.
- if (path === '/models' && !useOwn) {
- return json({ data: BRANDED_MODELS });
+ if (path === '/models') {
+ if (!ownOk) return json({ data: BRANDED_MODELS });
+ const ownTarget = providerUrl(own.apiBaseUrl, path);
+ const ownRes = ownTarget ? await sendToProvider(ownTarget, 'GET', own.apiKey) : null;
+ if (ownRes && ownRes.ok) return relay(ownRes);
+ // The own key failed. Shared-key users see the branded list instead of an error.
+ if (sharedOk) return json({ data: BRANDED_MODELS });
+ if (ownRes) return relay(ownRes);
+ return json({ error: 'The AI endpoint could not be reached. Check the connection.' }, 502);
  }
 
- let target;
- try {
- target = new URL(base.replace(/\/+$/, '') + path);
- if (target.protocol !== 'https:' && target.protocol !== 'http:') throw new Error('bad protocol');
- } catch {
- return json({ error: 'The AI base URL is not valid.' }, 400);
- }
-
- // Reminder Pro is part of the Pro plan. Check the account plan before we forward.
+ // Chat completions. Always work on a copy so we can change the model for each provider.
  const body = { ...(input.body ?? {}) };
- if (body.model === 'reminder-pro' && !useOwn) {
+ const requested = typeof body.model === 'string' ? body.model.trim() : '';
+ const wantsPro = requested === 'reminder-pro';
+
+ // Reminder Pro is part of the Pro plan.
+ if (wantsPro) {
  const email = code.replace(/^user:/, '');
  const user = await getUserByEmail(env, email);
  if (!user || user.plan !== 'pro') {
@@ -81,33 +129,38 @@ export async function onRequestPost(context) {
  }
  }
 
- // Map branded model ids to real models before forwarding.
- if (typeof body.model === 'string' && body.model.startsWith('reminder-')) {
- body.model = realModel(body.model, shared);
+ // Shared key: the admin's model is always used, so an old model name saved on a user's
+ // device can never break the request. The real provider names stay hidden.
+ const sharedBody = { ...body, model: realModel(wantsPro ? 'reminder-pro' : 'reminder-1.0', shared) };
+ // Own key: keep the user's own model name unless it is a branded id.
+ const ownBody = { ...body };
+ if (!requested || requested.startsWith('reminder-')) {
+ ownBody.model = realModel(wantsPro ? 'reminder-pro' : 'reminder-1.0', shared);
  }
 
- const headers = {};
- headers.Authorization = 'Bearer ' + key;
- const init = { method, headers };
- if (method === 'POST') {
- headers['Content-Type'] = 'application/json';
- init.body = JSON.stringify(body);
+ // 1) Try the user's own key first (when saved).
+ let ownRes = null;
+ if (ownOk) {
+ const ownTarget = providerUrl(own.apiBaseUrl, path);
+ if (ownTarget) ownRes = await sendToProvider(ownTarget, 'POST', own.apiKey, ownBody);
+ // The own key answered fine: use it.
+ if (ownRes && ownRes.ok) return relay(ownRes);
  }
 
- let res;
- try {
- res = await fetch(target.toString(), init);
- } catch {
+ // 2) Own key missing, rejected, out of quota or unreachable: use the shared key.
+ if (sharedOk) {
+ const sharedTarget = providerUrl(shared.apiBaseUrl, path);
+ if (!sharedTarget) {
+ if (ownRes) return relay(ownRes);
+ return json({ error: 'The AI base URL is not valid.' }, 400);
+ }
+ const sharedRes = await sendToProvider(sharedTarget, 'POST', shared.apiKey, sharedBody);
+ if (sharedRes) return relay(sharedRes);
+ if (ownRes) return relay(ownRes);
  return json({ error: 'The AI endpoint could not be reached. Check the connection.' }, 502);
  }
 
- // Stream the answer straight back so the user sees words as they arrive (faster feel).
- const contentType = res.headers.get('content-type') || 'application/json; charset=utf-8';
- return new Response(res.body, {
- status: res.status,
- headers: {
- 'Content-Type': contentType,
- 'Cache-Control': 'no-store',
- },
- });
+ // 3) No shared key: show the own-key answer, or a clear error when the network failed.
+ if (ownRes) return relay(ownRes);
+ return json({ error: 'The AI endpoint could not be reached. Check the connection.' }, 502);
 }

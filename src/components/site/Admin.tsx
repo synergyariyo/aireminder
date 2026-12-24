@@ -13,6 +13,7 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
  const [proModel, setProModel] = useState('brewkeg-pro');
  const [busy, setBusy] = useState(false);
  const [err, setErr] = useState('');
+ const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
 
  const load = async () => {
  setErr('');
@@ -72,8 +73,23 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
  };
 
  const saveShared = () => {
+ setTest(null);
  void act({ action: 'sharedKey', apiBaseUrl: base.trim(), apiKey: key.trim(), model: model.trim(), proModel: proModel.trim() });
  setKey('');
+ };
+
+ /** Ask the server to try the saved shared key and show the real answer. */
+ const testShared = async () => {
+ setTest(null);
+ setBusy(true);
+ try {
+ const res = await adminAction({ action: 'testShared' });
+ setTest({ ok: !!res?.ok, text: String(res?.message || 'The test gave no answer.') });
+ } catch (e) {
+ setTest({ ok: false, text: e instanceof Error ? e.message : 'The test failed.' });
+ } finally {
+ setBusy(false);
+ }
  };
 
  return (
@@ -168,7 +184,18 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
  <button className="btn btn-primary" onClick={saveShared} disabled={busy}>
  <KeyRound size={15} /> Save shared key
  </button>
+ <button className="btn btn-ghost" onClick={() => void testShared()} disabled={busy || !shared?.hasKey} title="Test the saved shared key">
+ <ShieldCheck size={15} /> Test saved key
+ </button>
  </div>
+ {test && (
+ <p className={`test-result ${test.ok ? 'ok' : 'bad'}`} style={{ margin: '8px 0 0' }}>
+ {test.text}
+ </p>
+ )}
+ <p className="fine" style={{ margin: '8px 0 0' }}>
+ Save first, then test. If a user connected their own key, the shared key is still their fallback when their key fails.
+ </p>
  </section>
 
  <section className="card set-card">

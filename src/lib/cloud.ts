@@ -174,11 +174,18 @@ export async function adminAction(body: Record<string, any>): Promise<any> {
 /* ---------------- Settings ---------------- */
 
 function cloudSettings(pub: any): Settings {
+ const base = typeof pub?.apiBaseUrl === 'string' ? pub.apiBaseUrl : '';
+ const hasKey = !!pub?.hasKey;
+ const own = !!base && hasKey;
+ // Old app versions saved real model names like "gpt-4o-mini". Those are not valid for the
+ // shared key. Show them as Reminder 1.0, so an old value can never break a user's AI.
+ const rawModel = typeof pub?.model === 'string' ? pub.model.trim() : '';
+ const model = rawModel && (rawModel.startsWith('reminder-') || own) ? rawModel : 'reminder-1.0';
  return {
  name: typeof pub?.name === 'string' ? pub.name : '',
- apiBaseUrl: typeof pub?.apiBaseUrl === 'string' ? pub.apiBaseUrl : '',
+ apiBaseUrl: base,
  apiKey: '',
- model: typeof pub?.model === 'string' ? pub.model : 'reminder-1.0',
+ model,
  briefingTime: typeof pub?.briefingTime === 'string' ? pub.briefingTime : '07:00',
  timezone: typeof pub?.timezone === 'string' ? pub.timezone : '',
  speakReplies: pub?.speakReplies !== false,
@@ -187,8 +194,8 @@ function cloudSettings(pub: any): Settings {
  voiceRate: typeof pub?.voiceRate === 'number' && pub.voiceRate >= 0.5 && pub.voiceRate <= 2 ? pub.voiceRate : 1.02,
  onboarded: false,
  cloud: true,
- hasKey: !!pub?.hasKey,
- ownKey: !!pub?.apiBaseUrl && !!pub?.hasKey,
+ hasKey,
+ ownKey: own,
  sharedKey: !!pub?.sharedKey,
  plan: pub?.plan === 'pro' ? 'pro' : 'free',
      theme: pub?.theme === 'dark' || pub?.theme === 'light' ? pub.theme : 'system',

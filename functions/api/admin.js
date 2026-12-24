@@ -166,6 +166,78 @@ export async function onRequestPost(context) {
  return json({ ok: true });
  }
 
+ // action === 'testShared': test the saved shared key and tell the admin the real answer
+ if (action === 'testShared') {
+ const s = await getSharedConfig(env);
+ if (!s || !s.apiKey || !s.apiBaseUrl) return json({ error: 'Save the shared API base URL and key first.' }, 400);
+ const base = String(s.apiBaseUrl).replace(/\/+$/, '');
+ const model = s.model || 'brewkeg-nano';
+ const makeUrl = (path) => {
+ try {
+ const u = new URL(base + path);
+ if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+ return u;
+ } catch {
+ return null;
+ }
+ };
+ const readDetail = async (res) => {
+ let text = '';
+ try {
+ text = await res.text();
+ } catch {
+ return '';
+ }
+ try {
+ const j = JSON.parse(text);
+ const msg = typeof j?.error === 'string' ? j.error : j?.error?.message || j?.message || '';
+ return String(msg).slice(0, 200);
+ } catch {
+ return text.slice(0, 160);
+ }
+ };
+ const failText = (status, d) =>
+ status === 401 || status === 403
+ ? `The API rejected the key (${status}). ${d}`.trim()
+ : `The endpoint answered with status ${status}. ${d}`.trim();
+ const modelsUrl = makeUrl('/models');
+ if (!modelsUrl) return json({ ok: false, message: 'The API base URL is not valid. It must start with https://.' });
+ let res;
+ try {
+ res = await fetch(modelsUrl.toString(), { headers: { Authorization: 'Bearer ' + s.apiKey } });
+ } catch {
+ return json({ ok: false, message: 'Cloudflare could not reach the API endpoint. Check the base URL and try again.' });
+ }
+ if (res.ok) {
+ let count = 0;
+ try {
+ const data = await res.json();
+ count = Array.isArray(data?.data) ? data.data.length : 0;
+ } catch {
+ count = 0;
+ }
+ return json({ ok: true, message: count ? `Connected. The endpoint answered (${count} models).` : 'Connected. The endpoint answered.' });
+ }
+ if (res.status !== 404 && res.status !== 405) {
+ return json({ ok: false, message: failText(res.status, await readDetail(res)) });
+ }
+ // Some providers do not have /models. Send one tiny chat message instead.
+ const chatUrl = makeUrl('/chat/completions');
+ if (!chatUrl) return json({ ok: false, message: 'The API base URL is not valid. It must start with https://.' });
+ try {
+ res = await fetch(chatUrl.toString(), {
+ method: 'POST',
+ headers: { Authorization: 'Bearer ' + s.apiKey, 'Content-Type': 'application/json' },
+ body: JSON.stringify({ model, messages: [{ role: 'user', content: 'Reply with OK.' }], max_tokens: 5 }),
+ });
+ } catch {
+ return json({ ok: false, message: 'Cloudflare could not reach the API endpoint. Check the base URL and try again.' });
+ }
+ if (res.ok) return json({ ok: true, message: `Connected. Model "${model}" answered.` });
+ const d = await readDetail(res);
+ return json({ ok: false, message: `The endpoint answered with status ${res.status} for model "${model}". ${d}`.trim() });
+ }
+
  // action === 'resetCode': make a one-time password reset code for a user who forgot it
  if (action === 'resetCode') {
  if (!target) return json({ error: 'Add the user email.' }, 400);

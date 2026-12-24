@@ -1,9 +1,11 @@
 import { json, resolveCode, storageKey } from '../_shared.js';
+import { providerUrl } from './ai.js';
 
 const MAX_AUDIO_BYTES = 12_000_000;
 
-// POST /api/transcribe?code=...  Multipart form field "audio" (and optional "model").
+// POST /api/transcribe  Multipart form field "audio" (and optional "model").
 // Cloudflare sends the recording to the saved AI endpoint (/audio/transcriptions).
+// When the user's own key fails, the admin shared key is used instead.
 export async function onRequestPost(context) {
  const { request, env } = context;
  if (!env.REMINDER_KV) return json({ error: 'Cloudflare storage is not set up yet.' }, 503);
@@ -14,21 +16,22 @@ export async function onRequestPost(context) {
  let saved = null;
  try {
  const raw = await env.REMINDER_KV.get(await storageKey(code));
- if (raw) saved = JSON.parse(raw);
+ const s = raw ? JSON.parse(raw) : null;
+ saved = s && typeof s === 'object' ? s : null;
  } catch {
  saved = null;
  }
  let shared = null;
  try {
  const rawShared = await env.REMINDER_KV.get('admin:shared');
- if (rawShared) shared = JSON.parse(rawShared);
+ const s = rawShared ? JSON.parse(rawShared) : null;
+ shared = s && typeof s === 'object' ? s : null;
  } catch {
  shared = null;
  }
- const useOwn = !!(saved && saved.apiBaseUrl && saved.apiKey);
- const base = useOwn ? saved.apiBaseUrl : shared && shared.apiBaseUrl;
- const key = useOwn ? saved.apiKey : shared && shared.apiKey;
- if (!base || !key) return json({ error: 'The AI is not connected yet. Ask the admin to add the shared key.' }, 503);
+ const ownOk = !!(saved && saved.apiBaseUrl && saved.apiKey);
+ const sharedOk = !!(shared && shared.apiBaseUrl && shared.apiKey);
+ if (!ownOk && !sharedOk) return json({ error: 'The AI is not connected yet. Ask the admin to add the shared key.' }, 503);
 
  let form;
  try {
@@ -41,32 +44,58 @@ export async function onRequestPost(context) {
  if (file.size > MAX_AUDIO_BYTES) return json({ error: 'The recording is too long. Keep it under 2 minutes.' }, 413);
 
  const model = String(form.get('model') || 'whisper-1').slice(0, 60);
- let target;
- try {
- target = new URL(base.replace(/\/+$/, '') + '/audio/transcriptions');
- } catch {
- return json({ error: 'The AI base URL is not valid.' }, 400);
- }
 
- const headers = {};
- if (key) headers.Authorization = 'Bearer ' + key;
+ const send = async (base, key) => {
+ const target = providerUrl(base, '/audio/transcriptions');
+ if (!target) return { res: null, badUrl: true };
  const up = new FormData();
  up.append('file', file, file.name || 'voice.webm');
  up.append('model', model);
-
- let res;
  try {
- res = await fetch(target.toString(), { method: 'POST', headers, body: up });
+ const res = await fetch(target.toString(), { method: 'POST', headers: { Authorization: 'Bearer ' + key }, body: up });
+ return { res, badUrl: false };
  } catch {
+ return { res: null, badUrl: false };
+ }
+ };
+
+ // 1) Try the user's own key first. 2) Fall back to the shared key on any failure.
+ let ownRes = null;
+ if (ownOk) {
+ const out = await send(saved.apiBaseUrl, saved.apiKey);
+ ownRes = out.res;
+ if (ownRes && ownRes.ok) {
+ const text = await ownRes.text();
+ return new Response(text, {
+ status: ownRes.status,
+ headers: { 'Content-Type': ownRes.headers.get('content-type') || 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+ });
+ }
+ }
+ if (sharedOk) {
+ const out = await send(shared.apiBaseUrl, shared.apiKey);
+ if (out.res) {
+ const text = await out.res.text();
+ return new Response(text, {
+ status: out.res.status,
+ headers: { 'Content-Type': out.res.headers.get('content-type') || 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+ });
+ }
+ if (ownRes) {
+ const text = await ownRes.text();
+ return new Response(text, {
+ status: ownRes.status,
+ headers: { 'Content-Type': ownRes.headers.get('content-type') || 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+ });
+ }
  return json({ error: 'Cloudflare could not reach the AI endpoint.' }, 502);
  }
-
- const text = await res.text();
+ if (ownRes) {
+ const text = await ownRes.text();
  return new Response(text, {
- status: res.status,
- headers: {
- 'Content-Type': res.headers.get('content-type') || 'application/json; charset=utf-8',
- 'Cache-Control': 'no-store',
- },
+ status: ownRes.status,
+ headers: { 'Content-Type': ownRes.headers.get('content-type') || 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
  });
+ }
+ return json({ error: 'Cloudflare could not reach the AI endpoint.' }, 502);
 }
