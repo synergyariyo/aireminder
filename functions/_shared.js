@@ -9,15 +9,16 @@ export const SECURITY_HEADERS = {
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
 };
 
-export function json(data, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      ...SECURITY_HEADERS,
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store',
-    },
-  });
+export function json(data, status = 200, extra) {
+ return new Response(JSON.stringify(data), {
+  status,
+  headers: {
+   ...SECURITY_HEADERS,
+   ...(extra && typeof extra === 'object' ? extra : {}),
+   'Content-Type': 'application/json; charset=utf-8',
+   'Cache-Control': 'no-store',
+  },
+ });
 }
 
 export function getCode(request) {
@@ -331,6 +332,71 @@ export const FREE_GOAL_LIMIT = 10;
 export const FREE_MILESTONE_LIMIT = 4;
 export const FREE_DOC_LIMIT = 15;
 export const PRO_DOC_LIMIT = 50;
+
+/* ---------------- AI usage limits (must match src/lib/plan.ts) ---------------- */
+
+// Hard caps on AI calls, saved in KV. A loop, a bug or abuse cannot spend tokens without end.
+export const AI_LIMITS = {
+ free: { perMinute: 15, perHour: 60, perDay: 200 },
+ pro: { perMinute: 15, perHour: 120, perDay: 500 },
+ transcribe: { perMinute: 5, perHour: 20, perDay: 60 },
+ // Calls the shared key can make in total, across all users.
+ shared: { perMinute: 150, perHour: Infinity, perDay: 5000 },
+};
+
+/** Count one call in a time window. Returns { ok, retryAfter } (seconds). */
+function bumpWindow(rec, name, max, ms, now) {
+ const w = rec[name] && typeof rec[name] === 'object' ? rec[name] : null;
+ if (!w || now - Number(w.start || 0) >= ms) {
+  rec[name] = { start: now, count: 1 };
+  return { ok: true, retryAfter: 0 };
+ }
+ if (Number(w.count || 0) >= max) {
+  return { ok: false, retryAfter: Math.max(1, Math.ceil((ms - (now - w.start)) / 1000)) };
+ }
+ w.count = Number(w.count || 0) + 1;
+ return { ok: true, retryAfter: 0 };
+}
+
+/** Take one AI call from a bucket (one user, or the shared key). Saved in KV. */
+export async function consumeAiQuota(env, name, limits) {
+ if (!env || !env.REMINDER_KV) return { ok: true, retryAfter: 0 };
+ const key = 'aiq:' + name;
+ const now = Date.now();
+ let rec = null;
+ try {
+  const raw = await env.REMINDER_KV.get(key);
+  rec = raw ? JSON.parse(raw) : null;
+ } catch {
+  rec = null;
+ }
+ if (!rec || typeof rec !== 'object') rec = {};
+ let result = { ok: true, retryAfter: 0 };
+ for (const c of [
+  ['burst', limits.perMinute, 60 * 1000],
+  ['hour', limits.perHour, 3600 * 1000],
+  ['day', limits.perDay, 86400 * 1000],
+ ]) {
+  const r = bumpWindow(rec, c[0], c[1], c[2], now);
+  if (!r.ok && result.ok) result = r;
+ }
+ try {
+  await env.REMINDER_KV.put(key, JSON.stringify(rec), { expirationTtl: 2 * 86400 });
+ } catch {
+  /* limiting is best-effort; never crash the request on a KV hiccup */
+ }
+ return result;
+}
+
+/** Short, clear text for a user who hit the AI limit. */
+export function limitMessage(retryAfter) {
+ const s = Math.max(1, Math.ceil(Number(retryAfter) || 1));
+ if (s < 60) return `Too many AI requests. Wait ${s} second${s === 1 ? '' : 's'} and try again.`;
+ const m = Math.ceil(s / 60);
+ if (m < 60) return `You used many AI requests. Wait ${m} minute${m === 1 ? '' : 's'} and try again.`;
+ const h = Math.ceil(m / 60);
+ return `You reached your AI limit for now. Try again in about ${h} hour${h === 1 ? '' : 's'}.`;
+}
 
 /** Plan of the signed-in account: 'free' or 'pro'. */
 export async function getUserPlan(env, email) {

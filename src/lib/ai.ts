@@ -248,7 +248,11 @@ async function throwForStatus(res: Response): Promise<never> {
  throw new Error(`The API rejected the key (${res.status}). ${detail}`.trim());
  }
  if (res.status === 404) throw new Error(`Endpoint not found (404). Check the API base URL and the model name. ${detail}`.trim());
- if (res.status === 429) throw new Error(`The API is busy or the quota is used up (429). ${detail}`.trim());
+ if (res.status === 429) {
+   // Our own limit has a clear message for the user. Show it as it is.
+   if (detail && /wait .*(second|minute|hour)|too many ai requests|reached your ai limit|shared ai is very busy/i.test(detail)) throw new Error(detail);
+   throw new Error(`The API is busy or the quota is used up (429). ${detail}`.trim());
+ }
  throw new Error(`AI service error ${res.status}. ${detail}`.trim());
 }
 

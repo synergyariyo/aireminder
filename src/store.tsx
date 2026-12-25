@@ -26,6 +26,9 @@ const MAX_MESSAGES = 200;
 
 // In-memory nudge lock (no localStorage anywhere in this app).
 let nudgeLockAt = 0;
+// Live mode check-ins are capped per hour, so they cannot spend tokens without end.
+let nudgeTimes: number[] = [];
+let nudgePauseUntil = 0;
 
 const DEFAULT_SETTINGS: Settings = {
  name: '',
@@ -1148,6 +1151,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const runNudge = useCallback(async () => {
     const s0 = stateRef.current;
     if (!s0.live || busyRef.current || briefingRef.current) return;
+    const now = Date.now();
+    if (now < nudgePauseUntil) return;
+    const perHour = s0.settings.plan === 'pro' ? 24 : 12;
+    nudgeTimes = nudgeTimes.filter((t) => now - t < 3600000);
+    if (nudgeTimes.length >= perHour) return;
+    nudgeTimes.push(now);
     try {
       const text = await generateNudge(s0.settings, buildCtx());
       if (!stateRef.current.live) return;
@@ -1155,8 +1164,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       apply((s) => ({ ...s, messages: [...s.messages, msg].slice(-MAX_MESSAGES) }));
       if (s0.settings.speakReplies) speak(text, { voiceURI: s0.settings.voiceURI, pitch: s0.settings.voicePitch, rate: s0.settings.voiceRate });
       showNotification('AI Reminder · check-in', text);
-    } catch {
-      /* skip this check-in */
+    } catch (e) {
+      // The server said the AI limit is reached: stop automatic check-ins for a while.
+      const msg = e instanceof Error ? e.message : '';
+      if (/limit|too many ai requests|wait .*(second|minute|hour)|very busy/i.test(msg)) nudgePauseUntil = Date.now() + 10 * 60 * 1000;
     }
   }, [apply, buildCtx]);
 

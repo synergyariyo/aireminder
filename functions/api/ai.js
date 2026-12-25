@@ -1,4 +1,4 @@
-import { getUserByEmail, json, resolveCode, storageKey } from '../_shared.js';
+import { AI_LIMITS, consumeAiQuota, getUserByEmail, json, limitMessage, resolveCode, storageKey } from '../_shared.js';
 
 const ROUTES = { '/models': 'GET', '/chat/completions': 'POST' };
 
@@ -119,14 +119,19 @@ export async function onRequestPost(context) {
  const body = { ...(input.body ?? {}) };
  const requested = typeof body.model === 'string' ? body.model.trim() : '';
  const wantsPro = requested === 'reminder-pro';
-
- // Reminder Pro is part of the Pro plan.
- if (wantsPro) {
  const email = code.replace(/^user:/, '');
  const user = await getUserByEmail(env, email);
- if (!user || user.plan !== 'pro') {
+ const plan = user && user.plan === 'pro' ? 'pro' : 'free';
+
+ // Reminder Pro is part of the Pro plan.
+ if (wantsPro && plan !== 'pro') {
  return json({ error: 'Reminder Pro is part of the Pro plan. Choose Reminder 1.0, or ask the admin to upgrade your plan.' }, 403);
  }
+
+ // Limit AI calls for each user. This stops loops and abuse, so tokens are never spent without end.
+ const quota = await consumeAiQuota(env, 'user:' + email, AI_LIMITS[plan]);
+ if (!quota.ok) {
+ return json({ error: limitMessage(quota.retryAfter), limit: true }, 429, { 'Retry-After': String(quota.retryAfter) });
  }
 
  // Shared key: the admin's model is always used, so an old model name saved on a user's
@@ -153,6 +158,12 @@ export async function onRequestPost(context) {
  if (!sharedTarget) {
  if (ownRes) return relay(ownRes);
  return json({ error: 'The AI base URL is not valid.' }, 400);
+ }
+ // Total shared-key calls are also capped, across all users.
+ const sharedQuota = await consumeAiQuota(env, 'shared', AI_LIMITS.shared);
+ if (!sharedQuota.ok) {
+ if (ownRes) return relay(ownRes);
+ return json({ error: limitMessage(sharedQuota.retryAfter), limit: true }, 429, { 'Retry-After': String(sharedQuota.retryAfter) });
  }
  const sharedRes = await sendToProvider(sharedTarget, 'POST', shared.apiKey, sharedBody);
  if (sharedRes) return relay(sharedRes);

@@ -26,7 +26,7 @@ async function readError(res: Response): Promise<string> {
  return '';
 }
 
-async function callRaw(method: 'GET' | 'PUT' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<Response> {
+async function callRaw(method: 'GET' | 'PUT' | 'POST' | 'DELETE', path: string, body?: unknown, retry = true): Promise<Response> {
  const send = () =>
  fetch(`${API}${path}`, {
  method,
@@ -37,6 +37,7 @@ async function callRaw(method: 'GET' | 'PUT' | 'POST' | 'DELETE', path: string, 
  try {
  return await send();
  } catch {
+ if (!retry) throw new CloudError('Cloudflare is not reachable. Check your internet connection and try again.');
  // One quick retry: phones often drop the first request after waking up or switching apps.
  try {
  await new Promise((r) => setTimeout(r, 700));
@@ -253,7 +254,8 @@ export async function loadCloudSettings(): Promise<Settings> {
 
 /** Ask Cloudflare to call the AI endpoint. The key never goes to the browser. */
 export async function cloudAi(path: '/models' | '/chat/completions', body?: Record<string, any>): Promise<Response> {
- return callRaw('POST', '/ai', body === undefined ? { path } : { path, body });
+ // No automatic retry: one user action must send at most one paid AI call.
+ return callRaw('POST', '/ai', body === undefined ? { path } : { path, body }, false);
 }
 
 /* ---------------- Full data sync (goals, check-ins, documents, chat) ---------------- */

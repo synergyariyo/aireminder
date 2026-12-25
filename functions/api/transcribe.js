@@ -1,4 +1,4 @@
-import { json, resolveCode, storageKey } from '../_shared.js';
+import { AI_LIMITS, consumeAiQuota, json, limitMessage, resolveCode, storageKey } from '../_shared.js';
 import { providerUrl } from './ai.js';
 
 const MAX_AUDIO_BYTES = 12_000_000;
@@ -43,6 +43,12 @@ export async function onRequestPost(context) {
  if (!file || typeof file === 'string') return json({ error: 'No audio file was received.' }, 400);
  if (file.size > MAX_AUDIO_BYTES) return json({ error: 'The recording is too long. Keep it under 2 minutes.' }, 413);
 
+ // Limit transcriptions for each user, so a loop cannot spend tokens without end.
+ const quota = await consumeAiQuota(env, 'user:' + code.replace(/^user:/, ''), AI_LIMITS.transcribe);
+ if (!quota.ok) {
+ return json({ error: limitMessage(quota.retryAfter), limit: true }, 429, { 'Retry-After': String(quota.retryAfter) });
+ }
+
  const model = String(form.get('model') || 'whisper-1').slice(0, 60);
 
  const send = async (base, key) => {
@@ -73,6 +79,18 @@ export async function onRequestPost(context) {
  }
  }
  if (sharedOk) {
+ // Total shared-key calls are also capped, across all users.
+ const sharedQuota = await consumeAiQuota(env, 'shared', AI_LIMITS.shared);
+ if (!sharedQuota.ok) {
+ if (ownRes) {
+ const text = await ownRes.text();
+ return new Response(text, {
+ status: ownRes.status,
+ headers: { 'Content-Type': ownRes.headers.get('content-type') || 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+ });
+ }
+ return json({ error: limitMessage(sharedQuota.retryAfter), limit: true }, 429, { 'Retry-After': String(sharedQuota.retryAfter) });
+ }
  const out = await send(shared.apiBaseUrl, shared.apiKey);
  if (out.res) {
  const text = await out.res.text();
