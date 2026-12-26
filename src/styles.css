@@ -2437,6 +2437,8 @@ select {
 .btn-lg { padding: 12px 20px; font-size: 15px; }
 .hero-shot { margin-top: 26px; display: flex; justify-content: center; }
 .hero-shot img { width: min(420px, 92%); border-radius: var(--radius); box-shadow: var(--shadow); border: 1px solid var(--line); }
+.hero-video { width: min(860px, 100%); border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); box-shadow: var(--shadow); background: #0e0b2b; line-height: 0; }
+.hero-video video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; }
 
 /* ---------------- Live demo card (replaces the old screenshots) ---------------- */
 

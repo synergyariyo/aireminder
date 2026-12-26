@@ -139,9 +139,20 @@ function Home({ go }: { go: (r: SiteRoute) => void }) {
  Start your first goal <ArrowRight size={17} />
  </button>
  </div>
- <div className="hero-shot">
- <DemoShot variant="dash" />
- </div>
+         <div className="hero-shot">
+          <div className="hero-video">
+            <video
+              src="/hero-demo.mp4"
+              poster="/hero-demo.jpg"
+              autoPlay
+              muted
+              loop
+              playsInline
+              preload="metadata"
+              aria-label="AI Reminder demo: stop forgetting, start finishing"
+            />
+          </div>
+        </div>
  </section>
 
  {/* Audience */}
