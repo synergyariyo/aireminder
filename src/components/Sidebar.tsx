@@ -5,9 +5,9 @@ import { AILogo } from './Logo';
 export const NAV_ITEMS: { id: Tab; label: string; short: string; icon: LucideIcon; adminOnly?: boolean }[] = [
  { id: 'dashboard', label: 'Dashboard', short: 'Home', icon: LayoutDashboard },
  { id: 'goals', label: 'Goals', short: 'Goals', icon: Target },
+ { id: 'chat', label: 'Chat', short: 'Chat', icon: MessageCircle },
  { id: 'history', label: 'History', short: 'History', icon: HistoryIcon },
  { id: 'rewards', label: 'Rewards', short: 'Rewards', icon: Trophy },
- { id: 'chat', label: 'Chat', short: 'Chat', icon: MessageCircle },
  { id: 'docs', label: 'Documents', short: 'Docs', icon: FileText },
  { id: 'settings', label: 'Settings', short: 'Settings', icon: SettingsIcon },
  { id: 'admin', label: 'Admin', short: 'Admin', icon: ShieldCheck, adminOnly: true },
