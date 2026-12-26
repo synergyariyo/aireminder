@@ -153,17 +153,36 @@ export interface AdminPasswordRequest {
  codeReady: boolean;
 }
 
+export interface AdminUsage {
+  sharedToday: number;
+  sharedHour: number;
+  sharedDayLimit: number;
+  usersTodayTotal: number;
+  topUsers: { email: string; today: number; hour: number }[];
+}
+
 export async function adminList(): Promise<{
  users: AdminUserRow[];
  shared: { apiBaseUrl: string; hasKey: boolean; keyPreview?: string; model: string; proModel: string } | null;
  passwordRequests: AdminPasswordRequest[];
+ usage: AdminUsage;
 }> {
  const res = await call('GET', '/admin');
  const j: any = await res.json().catch(() => null);
+ const u = j?.usage || {};
  return {
   users: Array.isArray(j?.users) ? j.users : [],
   shared: j?.shared || null,
   passwordRequests: Array.isArray(j?.passwordRequests) ? j.passwordRequests : [],
+  usage: {
+   sharedToday: Number(u.sharedToday) || 0,
+   sharedHour: Number(u.sharedHour) || 0,
+   sharedDayLimit: Number(u.sharedDayLimit) || 0,
+   usersTodayTotal: Number(u.usersTodayTotal) || 0,
+   topUsers: Array.isArray(u.topUsers)
+    ? u.topUsers.map((x: any) => ({ email: String(x?.email || ''), today: Number(x?.today) || 0, hour: Number(x?.hour) || 0 }))
+    : [],
+  },
  };
 }
 

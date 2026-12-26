@@ -1,4 +1,5 @@
 import {
+ AI_LIMITS,
  dataKey,
  getSharedConfig,
  getSessionEmail,
@@ -34,6 +35,62 @@ async function sharedStatus(env) {
 }
 
 const NO_KV = 'Cloudflare storage is not set up yet. Bind the REMINDER_KV namespace.';
+
+/** Calls in the "day" window of an aiq record. The window is the last 24 hours from its start. */
+function dayCount(rec, now) {
+ const w = rec && rec.day;
+ if (!w || now - Number(w.start || 0) >= 86400 * 1000) return 0;
+ return Math.max(0, Number(w.count) || 0);
+}
+
+function hourCount(rec, now) {
+ const w = rec && rec.hour;
+ if (!w || now - Number(w.start || 0) >= 3600 * 1000) return 0;
+ return Math.max(0, Number(w.count) || 0);
+}
+
+/** AI call counts for today (last 24 hours), from the aiq: records in KV. */
+async function aiUsage(env) {
+ const now = Date.now();
+ const read = async (key) => {
+  try {
+   const raw = await env.REMINDER_KV.get(key);
+   const rec = raw ? JSON.parse(raw) : null;
+   return rec && typeof rec === 'object' ? rec : null;
+  } catch {
+   return null;
+  }
+ };
+ const sharedRec = await read('aiq:shared');
+ const users = [];
+ let cursor;
+ let pages = 0;
+ try {
+  while (pages < 10) {
+   const out = await env.REMINDER_KV.list({ prefix: 'aiq:user:', cursor });
+   for (const k of out.keys || []) {
+    const email = String(k.name).slice('aiq:user:'.length);
+    const rec = await read(k.name);
+    const today = dayCount(rec, now);
+    if (email && today > 0) users.push({ email, today, hour: hourCount(rec, now) });
+   }
+   if (out.list_complete || !out.cursor) break;
+   cursor = out.cursor;
+   pages += 1;
+  }
+ } catch {
+  /* usage view is best-effort */
+ }
+ users.sort((a, b) => b.today - a.today || a.email.localeCompare(b.email));
+ const totalToday = users.reduce((n, u) => n + u.today, 0);
+ return {
+  sharedToday: dayCount(sharedRec, now),
+  sharedHour: hourCount(sharedRec, now),
+  sharedDayLimit: AI_LIMITS.shared.perDay,
+  usersTodayTotal: totalToday,
+  topUsers: users.slice(0, 10),
+ };
+}
 
 async function requireAdmin(request, env) {
  const email = await getSessionEmail(request, env);
@@ -72,6 +129,7 @@ export async function onRequestGet(context) {
  });
  }
  const shared = await sharedStatus(env);
+ const usage = await aiUsage(env);
  // Users who asked for a password reset. The admin makes a one-time code for them.
  let passwordRequests = [];
  try {
@@ -92,7 +150,7 @@ export async function onRequestGet(context) {
  } catch {
  passwordRequests = [];
  }
- return json({ users, shared, passwordRequests });
+ return json({ users, shared, passwordRequests, usage });
 }
 
 // POST /api/admin -> admin actions (admin only)

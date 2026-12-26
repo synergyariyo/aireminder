@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { ChevronLeft, KeyRound, Lock, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
-import { adminAction, adminList, type AdminPasswordRequest, type AdminUserRow } from '../../lib/cloud';
+import { adminAction, adminList, type AdminPasswordRequest, type AdminUsage, type AdminUserRow } from '../../lib/cloud';
 
 export function AdminPage({ onBack }: { onBack: () => void }) {
  const [rows, setRows] = useState<AdminUserRow[]>([]);
  const [requests, setRequests] = useState<AdminPasswordRequest[]>([]);
  const [codes, setCodes] = useState<Record<string, string>>({});
  const [shared, setShared] = useState<{ apiBaseUrl: string; hasKey: boolean; keyPreview?: string; model: string; proModel: string } | null>(null);
+ const [usage, setUsage] = useState<AdminUsage>({ sharedToday: 0, sharedHour: 0, sharedDayLimit: 0, usersTodayTotal: 0, topUsers: [] });
  const [base, setBase] = useState('');
  const [key, setKey] = useState('');
  const [model, setModel] = useState('brewkeg-nano');
@@ -22,6 +23,7 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
  setRows(r.users);
  setShared(r.shared);
  setRequests(r.passwordRequests);
+ setUsage(r.usage);
  setBase(r.shared?.apiBaseUrl || 'https://brewkeg.dev/v1');
  setModel(r.shared?.model || 'brewkeg-nano');
  setProModel(r.shared?.proModel || 'brewkeg-pro');
@@ -111,6 +113,52 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
  </div>
 
  {err && <p className="test-result bad">{err}</p>}
+
+ <section className="card set-card">
+ <div className="set-head">
+ <span className="set-icon">
+ <ShieldCheck size={18} />
+ </span>
+ <div>
+ <h3>AI calls today</h3>
+ <p className="muted">Counts from Cloudflare for the last 24 hours. They show how much of the shared key is used.</p>
+ </div>
+ </div>
+ <div className="ai-usage">
+ <div className="ai-usage-stat">
+ <span className="fine">Shared-key calls today</span>
+ <strong>
+ {usage.sharedToday}
+ {usage.sharedDayLimit ? ` / ${usage.sharedDayLimit}` : ''}
+ </strong>
+ </div>
+ <div className="ai-usage-stat">
+ <span className="fine">Shared-key calls in the last hour</span>
+ <strong>{usage.sharedHour}</strong>
+ </div>
+ <div className="ai-usage-stat">
+ <span className="fine">User calls today (all users)</span>
+ <strong>{usage.usersTodayTotal}</strong>
+ </div>
+ </div>
+ {!usage.topUsers.length && <p className="muted">No user calls in the last 24 hours.</p>}
+ {!!usage.topUsers.length && (
+ <div className="admin-table">
+ <div className="admin-row admin-head ai-usage-row">
+ <span>Email</span>
+ <span>Calls today</span>
+ <span>In the last hour</span>
+ </div>
+ {usage.topUsers.map((u) => (
+ <div className="admin-row ai-usage-row" key={u.email}>
+ <span className="admin-email">{u.email}</span>
+ <span>{u.today}</span>
+ <span>{u.hour}</span>
+ </div>
+ ))}
+ </div>
+ )}
+ </section>
 
  <section className="card set-card">
  <div className="set-head">

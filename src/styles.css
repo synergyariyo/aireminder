@@ -2644,6 +2644,11 @@ select {
  .admin-row > span:nth-child(4), .admin-row > span:nth-child(5) { display: none; }
 }
 
+.ai-usage { display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0 12px; }
+.ai-usage-stat { flex: 1 1 160px; display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.ai-usage-stat strong { font-size: 20px; }
+.ai-usage-row { grid-template-columns: 2fr 1fr 1fr; min-width: 0; }
+
 /* ---------------- Dark theme ---------------- */
 /* The theme is chosen in Settings and saved in Cloudflare (never in the browser). */
 
