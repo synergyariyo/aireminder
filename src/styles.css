@@ -2631,7 +2631,14 @@ select {
 .milestone-row .milestone { flex: 1; }
 .milestone-del { padding: 4px; opacity: 0.6; }
 .milestone-add { display: flex; gap: 6px; align-items: center; padding-top: 6px; }
-.milestone-add .input { flex: 1; min-width: 0; }
+.milestone-add .input { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); font-size: 13px; outline: none; }
+.milestone-add .input:focus, .milestone-input:focus { border-color: #a5b4fc; box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15); background: var(--surface); }
+.milestones-empty { cursor: pointer; }
+.milestones-open-label { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--primary); }
+.milestone-tools { display: flex; align-items: center; flex-shrink: 0; }
+.icon-btn.milestone-tool { width: 26px; height: 26px; border-radius: 8px; }
+.icon-btn.milestone-tool:disabled { opacity: 0.3; pointer-events: none; }
+.milestone-input { flex: 1; min-width: 0; padding: 5px 8px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface-2); font-size: 13px; outline: none; }
 .milestone-auto { margin-top: 8px; width: 100%; justify-content: center; }
 
 /* ---------------- Admin ---------------- */

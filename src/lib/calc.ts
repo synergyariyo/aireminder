@@ -70,7 +70,7 @@ export function goalDoneNow(goal: Goal, checkins: Checkin[], now: Date = new Dat
  }
 }
 
-export function goalProgress(goal: Goal, checkins: Checkin[], now: Date = new Date()): GoalProgress {
+function checkinProgress(goal: Goal, checkins: Checkin[], now: Date = new Date()): GoalProgress {
   const mine = checkins.filter((c) => c.goalId === goal.id);
   const doneToday = goalDoneNow(goal, checkins, now);
 
@@ -124,6 +124,16 @@ export function goalProgress(goal: Goal, checkins: Checkin[], now: Date = new Da
   );
   const percent = Math.min(100, Math.round((doneWeeks.size / windowWeeks) * 100));
   return { percent, doneToday, streak: 0, total: mine.length };
+}
+
+/**
+ * Progress for a goal card and reports. When a goal has milestones, its percentage
+ * follows the milestones: 2 of 4 done shows 50%. Without milestones it follows check-ins.
+ */
+export function goalProgress(goal: Goal, checkins: Checkin[], now: Date = new Date()): GoalProgress {
+  const p = checkinProgress(goal, checkins, now);
+  const m = milestoneProgress(goal);
+  return m.total > 0 ? { ...p, percent: m.percent } : p;
 }
 
 /** Milestone progress for a goal: how many are done and how many remain. */

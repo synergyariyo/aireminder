@@ -24,13 +24,14 @@ const FILTERS: { id: Filter; label: string }[] = [
 ];
 
 export function Goals() {
- const { state, isPro, addGoal, updateGoal, reorderGoals, archiveGoal, removeGoal, toggleCheckin, toggleMilestone, addMilestone, removeMilestone, autoMilestones, notify } = useStore();
+ const { state, isPro, addGoal, updateGoal, reorderGoals, archiveGoal, removeGoal, toggleCheckin, toggleMilestone, addMilestone, removeMilestone, renameMilestone, moveMilestone, autoMilestones, notify } = useStore();
  const [boards, setBoards] = useState<SharedBoard[]>([]);
  const [filter, setFilter] = useState<Filter>('all');
  const [modal, setModal] = useState<{ open: boolean; goal?: Goal }>({ open: false });
  const [openMilestones, setOpenMilestones] = useState<Record<string, boolean>>({});
  const [newMilestone, setNewMilestone] = useState<Record<string, string>>({});
  const [busyMilestone, setBusyMilestone] = useState<string | null>(null);
+ const [editMilestone, setEditMilestone] = useState<{ goalId: string; id: string; title: string } | null>(null);
  const [query, setQuery] = useState('');
  const [listening, setListening] = useState(false);
  const [dragId, setDragId] = useState<string | null>(null);
@@ -170,8 +171,17 @@ export function Goals() {
     notify(res === 'added' ? `Done: ${g.title}` : `Marked as not done: ${g.title}`);
   };
 
+  const saveMilestoneEdit = (goalId: string) => {
+    if (!editMilestone) return;
+    const t = editMilestone.title.trim();
+    if (!t) return;
+    renameMilestone(goalId, editMilestone.id, t);
+    setEditMilestone(null);
+  };
+
   const renderCard = (g: Goal) => {
     const p = goalProgress(g, checkins, now);
+    const mp = milestoneProgress(g);
     const color = CATEGORY_COLORS[g.category];
     const ids = g.archived ? [] : slotIds(goalTimeOfDay(g));
     const pos = ids.indexOf(g.id);
@@ -284,89 +294,192 @@ export function Goals() {
  </span>
         </div>
 
-         {(g.milestones?.length || 0) > 0 && (
- <div className="goal-milestones">
- <button
- type="button"
- className="milestones-head"
- onClick={() => setOpenMilestones((o) => ({ ...o, [g.id]: !o[g.id] }))}
- >
- <span className="muted small">Milestones · {milestoneProgress(g).done} of {milestoneProgress(g).total} done</span>
- <div className="bar slim">
- <div className="bar-fill" style={{ width: `${milestoneProgress(g).percent}%`, background: color }} />
- </div>
- <span className="muted small">{openMilestones[g.id] ? 'Hide' : 'Show'}</span>
- </button>
- {openMilestones[g.id] && (
- <>
- <ul className="milestone-list">
- {g.milestones!.map((m) => (
- <li key={m.id} className="milestone-row">
- <button type="button" className={`milestone ${m.done ? 'is-done' : ''}`} onClick={() => toggleMilestone(g.id, m.id)}>
- <span className="milestone-box">{m.done ? <Check size={12} /> : null}</span>
- {m.title}
- </button>
- <button
- type="button"
- className="icon-btn milestone-del"
- title="Remove milestone"
- onClick={() => {
- if (window.confirm(`Remove the milestone "${m.title}"?`)) removeMilestone(g.id, m.id);
- }}
- >
- <X size={12} />
- </button>
- </li>
- ))}
- <li className="milestone-add">
- <input
- className="input"
- placeholder="Add a milestone…"
- value={newMilestone[g.id] || ''}
- onChange={(e) => setNewMilestone((v) => ({ ...v, [g.id]: e.target.value }))}
- onKeyDown={(e) => {
- if (e.key === 'Enter') {
- const t = (newMilestone[g.id] || '').trim();
- if (t) {
- addMilestone(g.id, t);
- setNewMilestone((v) => ({ ...v, [g.id]: '' }));
- }
- }
- }}
- />
- <button
- type="button"
- className="btn btn-soft"
- onClick={() => {
- const t = (newMilestone[g.id] || '').trim();
- if (!t) return;
- addMilestone(g.id, t);
- setNewMilestone((v) => ({ ...v, [g.id]: '' }));
- }}
- >
- Add
- </button>
- </li>
- </ul>
-  <button
- type="button" className="btn btn-soft milestone-auto"
- disabled={busyMilestone !== null}
- onClick={async () => {
- setBusyMilestone(g.id);
- try {
- await autoMilestones(g.id);
- } finally {
- setBusyMilestone(null);
- }
- }}
- >
- <Sparkles size={13} />
- {busyMilestone === g.id ? 'Breaking it down…' : 'Break into milestones with AI'}
- </button>
- </>
- )}
- </div>
- )}
+        {((g.milestones?.length || 0) > 0 || !g.archived) && (
+          <div className="goal-milestones">
+            {(g.milestones?.length || 0) > 0 ? (
+              <button
+                type="button"
+                className="milestones-head"
+                aria-expanded={!!openMilestones[g.id]}
+                onClick={() => setOpenMilestones((o) => ({ ...o, [g.id]: !o[g.id] }))}
+              >
+                <span className="muted small">Milestones · {mp.done} of {mp.total} done</span>
+                <div className="bar slim">
+                  <div className="bar-fill" style={{ width: `${mp.percent}%`, background: color }} />
+                </div>
+                <span className="muted small">{openMilestones[g.id] ? 'Hide' : 'Show'}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="milestones-head milestones-empty"
+                aria-expanded={!!openMilestones[g.id]}
+                onClick={() => setOpenMilestones((o) => ({ ...o, [g.id]: !o[g.id] }))}
+              >
+                <Plus size={13} />
+                <span className="muted small">Milestones</span>
+                <span className="milestones-open-label">{openMilestones[g.id] ? 'Hide' : 'Add steps'}</span>
+              </button>
+            )}
+            {openMilestones[g.id] && (
+              <>
+                {(g.milestones?.length || 0) > 0 && (
+                  <ul className="milestone-list">
+                    {g.milestones!.map((m, i) => {
+                      const editing = editMilestone?.goalId === g.id && editMilestone.id === m.id;
+                      return (
+                        <li key={m.id} className="milestone-row">
+                          {editing ? (
+                            <>
+                              <input
+                                className="input milestone-input"
+                                autoFocus
+                                maxLength={140}
+                                value={editMilestone.title}
+                                aria-label="Milestone name"
+                                onChange={(e) => setEditMilestone({ ...editMilestone, title: e.target.value })}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    saveMilestoneEdit(g.id);
+                                  }
+                                  if (e.key === 'Escape') setEditMilestone(null);
+                                }}
+                              />
+                              <button
+                                type="button"
+                                className="icon-btn milestone-tool"
+                                title="Save name"
+                                aria-label="Save milestone name"
+                                onClick={() => saveMilestoneEdit(g.id)}
+                              >
+                                <Check size={14} />
+                              </button>
+                              <button
+                                type="button"
+                                className="icon-btn milestone-tool"
+                                title="Cancel"
+                                aria-label="Cancel rename"
+                                onClick={() => setEditMilestone(null)}
+                              >
+                                <X size={14} />
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                className={`milestone ${m.done ? 'is-done' : ''}`}
+                                aria-pressed={m.done}
+                                onClick={() => toggleMilestone(g.id, m.id)}
+                              >
+                                <span className="milestone-box">{m.done ? <Check size={12} /> : null}</span>
+                                {m.title}
+                              </button>
+                              {!g.archived && (
+                                <div className="milestone-tools">
+                                  <button
+                                    type="button"
+                                    className="icon-btn milestone-tool"
+                                    title="Move up"
+                                    aria-label={`Move milestone ${m.title} up`}
+                                    disabled={i === 0}
+                                    onClick={() => moveMilestone(g.id, m.id, -1)}
+                                  >
+                                    <ArrowUp size={13} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="icon-btn milestone-tool"
+                                    title="Move down"
+                                    aria-label={`Move milestone ${m.title} down`}
+                                    disabled={i === g.milestones!.length - 1}
+                                    onClick={() => moveMilestone(g.id, m.id, 1)}
+                                  >
+                                    <ArrowDown size={13} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="icon-btn milestone-tool"
+                                    title="Rename milestone"
+                                    aria-label={`Rename milestone ${m.title}`}
+                                    onClick={() => setEditMilestone({ goalId: g.id, id: m.id, title: m.title })}
+                                  >
+                                    <Pencil size={13} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="icon-btn milestone-tool milestone-del"
+                                    title="Remove milestone"
+                                    aria-label={`Remove milestone ${m.title}`}
+                                    onClick={() => {
+                                      if (window.confirm(`Remove the milestone "${m.title}"?`)) removeMilestone(g.id, m.id);
+                                    }}
+                                  >
+                                    <X size={13} />
+                                  </button>
+                                </div>
+                              )}
+                            </>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                {!g.archived && (
+                  <div className="milestone-add">
+                    <input
+                      className="input"
+                      placeholder="Add a milestone…"
+                      value={newMilestone[g.id] || ''}
+                      onChange={(e) => setNewMilestone((v) => ({ ...v, [g.id]: e.target.value }))}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          const t = (newMilestone[g.id] || '').trim();
+                          if (t) {
+                            addMilestone(g.id, t);
+                            setNewMilestone((v) => ({ ...v, [g.id]: '' }));
+                          }
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-soft"
+                      onClick={() => {
+                        const t = (newMilestone[g.id] || '').trim();
+                        if (!t) return;
+                        addMilestone(g.id, t);
+                        setNewMilestone((v) => ({ ...v, [g.id]: '' }));
+                      }}
+                    >
+                      Add
+                    </button>
+                  </div>
+                )}
+                {!g.archived && (
+                  <button
+                    type="button"
+                    className="btn btn-soft milestone-auto"
+                    disabled={busyMilestone !== null}
+                    onClick={async () => {
+                      setBusyMilestone(g.id);
+                      try {
+                        await autoMilestones(g.id);
+                      } finally {
+                        setBusyMilestone(null);
+                      }
+                    }}
+                  >
+                    <Sparkles size={13} />
+                    {busyMilestone === g.id ? 'Breaking it down…' : 'Break into milestones with AI'}
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        )}
 
  {!g.archived && (
  <button className={`btn btn-block ${p.doneToday ? 'btn-done' : 'btn-soft'}`} onClick={() => check(g)}>

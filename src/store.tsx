@@ -145,6 +145,9 @@ interface StoreValue {
  toggleMilestone: (goalId: string, milestoneId: string) => void;
  addMilestone: (goalId: string, title: string) => void;
  removeMilestone: (goalId: string, milestoneId: string) => void;
+ renameMilestone: (goalId: string, milestoneId: string, title: string) => void;
+ /** Move a milestone one step up (-1) or down (1) in the goal's list. */
+ moveMilestone: (goalId: string, milestoneId: string, dir: -1 | 1) => void;
  autoMilestones: (goalId: string) => Promise<void>;
   addDoc: (doc: DocFile) => void;
   removeDoc: (id: string) => void;
@@ -824,6 +827,44 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  [apply, pushCloudData]
  );
 
+ // Rename a milestone by hand.
+ const renameMilestone = useCallback(
+ (goalId: string, milestoneId: string, title: string) => {
+ const clean = title.trim().slice(0, 140);
+ if (!clean) return;
+ apply((s) => ({
+ ...s,
+ goals: s.goals.map((g) =>
+ g.id === goalId && g.milestones
+ ? { ...g, milestones: g.milestones.map((m) => (m.id === milestoneId ? { ...m, title: clean } : m)) }
+ : g
+ ),
+ }));
+ void pushCloudData().catch(() => undefined);
+ },
+ [apply, pushCloudData]
+ );
+
+ // Move a milestone one step up or down in the goal's list.
+ const moveMilestone = useCallback(
+ (goalId: string, milestoneId: string, dir: -1 | 1) => {
+ apply((s) => ({
+ ...s,
+ goals: s.goals.map((g) => {
+ if (g.id !== goalId || !g.milestones) return g;
+ const i = g.milestones.findIndex((m) => m.id === milestoneId);
+ const j = i + dir;
+ if (i < 0 || j < 0 || j >= g.milestones.length) return g;
+ const next = [...g.milestones];
+ [next[i], next[j]] = [next[j], next[i]];
+ return { ...g, milestones: next };
+ }),
+ }));
+ void pushCloudData().catch(() => undefined);
+ },
+ [apply, pushCloudData]
+ );
+
  // Ask the AI to break this goal into milestones, then save them on the goal.
  const autoMilestones = useCallback(
  async (goalId: string) => {
@@ -1307,6 +1348,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     toggleMilestone,
     addMilestone,
     removeMilestone,
+    renameMilestone,
+    moveMilestone,
     autoMilestones,
     addDoc,
     removeDoc,
