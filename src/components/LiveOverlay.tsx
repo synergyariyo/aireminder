@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Maximize2, Mic, Minimize2, Send, Square } from 'lucide-react';
 import { useStore } from '../store';
 import { AILogo } from './Logo';
-import { createRecognizer, isEchoOfAiSpeech, isSpeaking, onSpeakingChange, stopSpeaking, type Recognizer } from '../lib/speech';
+import { createRecognizer, isAiVoiceActive, isEchoOfAiSpeech, isSpeaking, onSpeakingChange, stopSpeaking, type Recognizer } from '../lib/speech';
 import { notifyPermission, requestNotifyPermission, type NotifyPermission } from '../lib/notify';
 import { pipSupported, requestPipWindow } from '../lib/pip';
 import widgetCss from '../liveWidget.css?inline';
@@ -103,7 +103,7 @@ export function LiveOverlay() {
  if (!t) return;
  // Ignore the AI's own voice coming back through the microphone. It is not the user,
  // so it never goes back to the AI as if the user said it.
- if (isEchoOfAiSpeech(t)) return;
+ if (isEchoOfAiSpeech(t) || isAiVoiceActive()) return;
  // The user is speaking: pause the voice at once and listen.
  if (isSpeaking()) stopSpeaking();
  void sendMessage(t);
@@ -131,7 +131,8 @@ export function LiveOverlay() {
  };
  }
  const off = onSpeakingChange(setSpeaking);
- // Keep listening even while the AI speaks, so the user can interrupt it.
+ // The AI may already be talking (for example the Live mode greeting).
+ setSpeaking(isSpeaking());
  rec.start();
  return () => {
  off();
@@ -140,6 +141,20 @@ export function LiveOverlay() {
  };
  // eslint-disable-next-line react-hooks/exhaustive-deps
  }, []);
+
+ // Solid echo guard: close the microphone while the AI voice plays from the
+ // speakers, and open it again when the voice ends. Without this, the phone or
+ // laptop hears the AI and types its words back as if the user said them.
+ useEffect(() => {
+ if (!supported) return;
+ if (speaking) {
+ recRef.current?.stop();
+ return;
+ }
+ // Wait a moment so the last sound from the speakers dies away first.
+ const timer = window.setTimeout(() => recRef.current?.start(), 650);
+ return () => window.clearTimeout(timer);
+ }, [speaking, supported]);
 
  // Phones sleep and mute the microphone when the app goes to the background.
  // When the user comes back, ask to listen again straight away, so Live mode keeps working.
@@ -268,6 +283,12 @@ export function LiveOverlay() {
  const resume = () => {
  if (!supported) return;
  setError(null);
+ // While the AI speaks, a tap on the logo stops its voice. Listening comes back
+ // on its own when the voice stops.
+ if (isSpeaking()) {
+ stopSpeaking();
+ return;
+ }
  if (notifyPerm === 'default') void requestNotifyPermission().then(setNotifyPerm);
  try {
  navigator.mediaDevices?.getUserMedia({ audio: true })

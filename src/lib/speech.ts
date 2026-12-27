@@ -5,16 +5,16 @@ let speakSeq = 0;
 let watchdog: number | undefined;
 let queue: string[] = [];
 let running = false;
-// Every piece of text the AI spoke in the last 30 seconds, with the time it started.
+// Every piece of text the AI spoke in the last 2 minutes, with the time it started.
 // Live mode uses this to tell the AI's own voice apart from the user's voice.
 const spokenLog: { text: string; at: number }[] = [];
-const ECHO_MEMORY_MS = 30000;
+const ECHO_MEMORY_MS = 120000;
 
 /** The words the AI spoke recently. Live mode uses this to ignore its own voice. */
 export function recentSpoken(): string {
  const cutoff = Date.now() - ECHO_MEMORY_MS;
  while (spokenLog.length && spokenLog[0].at < cutoff) spokenLog.shift();
- return spokenLog.map((e) => e.text).join(' ').slice(-4000);
+ return spokenLog.map((e) => e.text).join(' ').slice(-12000);
 }
 
 function tokenize(s: string): string[] {
@@ -43,7 +43,7 @@ export function isEchoOfAiSpeech(transcript: string): boolean {
  }
  // Slide a window over the AI words and count how many transcript words it holds.
  // Voice typing is not exact, so some words can be missed or changed.
- const span = ai.slice(-700);
+ const span = ai.slice(-1500);
  const win = Math.max(n + 4, Math.ceil(n * 1.5));
  const step = Math.max(1, Math.floor(n / 3));
  let best = 0;
@@ -66,15 +66,28 @@ export function isEchoOfAiSpeech(transcript: string): boolean {
  return best / n >= 0.55;
 }
 const speakingListeners = new Set<(s: boolean) => void>();
+// When the AI voice last stopped. Used to keep the microphone closed for a short
+// moment after the voice ends, while the sound from the speakers fades away.
+let speechEndedAt = 0;
 
 function setSpeaking(v: boolean) {
   if (speaking === v) return;
   speaking = v;
+  if (!v) speechEndedAt = Date.now();
   speakingListeners.forEach((fn) => fn(v));
 }
 
 export function isSpeaking(): boolean {
   return speaking;
+}
+
+/**
+ * True while the AI is talking, and for a short time after it stops.
+ * Live mode uses this to keep the microphone closed during AI speech, so the
+ * AI's own voice never comes back as if the user said it.
+ */
+export function isAiVoiceActive(graceMs = 1200): boolean {
+  return speaking || (speechEndedAt > 0 && Date.now() - speechEndedAt < graceMs);
 }
 
 export function onSpeakingChange(fn: (s: boolean) => void): () => void {
@@ -88,8 +101,10 @@ export function cleanForSpeech(text: string): string {
   return text
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/\[(.*?)\]\(.*?\)/g, '$1')
-    .replace(/[*_#`>]/g, '')
+    .replace(/^\s*\|?\s*:?-{2,}.*$/gm, '')
+    .replace(/[*_#`>|]/g, '')
     .replace(/^\s*[-•]\s*/gm, '')
+    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
     .replace(/\n+/g, '. ')
     .replace(/\s{2,}/g, ' ')
     .trim();
