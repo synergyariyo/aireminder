@@ -49,14 +49,33 @@ export async function onRequestPost(context) {
  return json({ error: limitMessage(quota.retryAfter), limit: true }, 429, { 'Retry-After': String(quota.retryAfter) });
  }
 
- const model = String(form.get('model') || 'whisper-1').slice(0, 60);
+ const ownModel = String(form.get('model') || 'whisper-1').slice(0, 60);
 
- const send = async (base, key) => {
+ // Some providers only accept certain transcription model names. Ask /models for one.
+ const findAudioModel = async (env, base, key) => {
+ try {
+ const cached = await env.REMINDER_KV.get('admin:transcribeModel');
+ if (cached) return cached;
+ const listUrl = providerUrl(base, '/models');
+ if (!listUrl) return null;
+ const res = await fetch(listUrl.toString(), { headers: { Authorization: 'Bearer ' + key } });
+ if (!res.ok) return null;
+ const data = await res.json();
+ const names = Array.isArray(data && data.data) ? data.data.map((m) => String(m && m.id || '')) : [];
+ const pick = names.find((n) => /whisper/i.test(n)) || names.find((n) => /transcri/i.test(n)) || names.find((n) => /audio/i.test(n)) || null;
+ if (pick) await env.REMINDER_KV.put('admin:transcribeModel', pick, { expirationTtl: 7 * 24 * 3600 });
+ return pick;
+ } catch {
+ return null;
+ }
+ };
+
+ const send = async (base, key, modelName) => {
  const target = providerUrl(base, '/audio/transcriptions');
  if (!target) return { res: null, badUrl: true };
  const up = new FormData();
  up.append('file', file, file.name || 'voice.webm');
- up.append('model', model);
+ up.append('model', modelName);
  try {
  const res = await fetch(target.toString(), { method: 'POST', headers: { Authorization: 'Bearer ' + key }, body: up });
  return { res, badUrl: false };
@@ -68,7 +87,7 @@ export async function onRequestPost(context) {
  // 1) Try the user's own key first. 2) Fall back to the shared key on any failure.
  let ownRes = null;
  if (ownOk) {
- const out = await send(saved.apiBaseUrl, saved.apiKey);
+ const out = await send(saved.apiBaseUrl, saved.apiKey, ownModel);
  ownRes = out.res;
  if (ownRes && ownRes.ok) {
  const text = await ownRes.text();
@@ -91,7 +110,8 @@ export async function onRequestPost(context) {
  }
  return json({ error: limitMessage(sharedQuota.retryAfter), limit: true }, 429, { 'Retry-After': String(sharedQuota.retryAfter) });
  }
- const out = await send(shared.apiBaseUrl, shared.apiKey);
+ const sharedModel = String(shared.transcribeModel || (await findAudioModel(env, shared.apiBaseUrl, shared.apiKey)) || 'whisper-1').slice(0, 60);
+ const out = await send(shared.apiBaseUrl, shared.apiKey, sharedModel);
  if (out.res) {
  const text = await out.res.text();
  return new Response(text, {

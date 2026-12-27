@@ -127,7 +127,7 @@ function Home({ go }: { go: (r: SiteRoute) => void }) {
  {/* Hero */}
  <section className="site-hero hero-gradient">
  <p className="eyebrow">AI Reminder · Beta 1.0 · For anyone aged 10 to 70+</p>
- <h1>Stop Forgetting. Start finishing.</h1>
+ <h1>Stop forgetting your goals. Start achieving them now.</h1>
  <p className="sub">
  AI Reminder turns your short and long term goals into daily simple actions — planned, tracked, and celebrated — so you never forget what matters.
  </p>
@@ -149,7 +149,7 @@ function Home({ go }: { go: (r: SiteRoute) => void }) {
               loop
               playsInline
               preload="metadata"
-              aria-label="AI Reminder demo: stop forgetting, start finishing"
+              aria-label="AI Reminder demo: stop forgetting your goals, start achieving them now"
             />
           </div>
         </div>
