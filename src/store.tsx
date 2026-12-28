@@ -105,6 +105,20 @@ export interface Popup {
   auto: boolean;
 }
 
+/** What a goal merge moved, so the app can tell the user what happened. */
+export interface MergeResult {
+ keepTitle: string;
+ goneTitle: string;
+ /** Check-ins that moved from the removed goal to the kept goal. */
+ movedCheckins: number;
+ /** Steps that moved from the removed goal to the kept goal. */
+ movedSteps: number;
+ /** How many check-ins the kept goal holds after the merge. */
+ totalCheckins: number;
+ /** How many steps the kept goal holds after the merge. */
+ totalSteps: number;
+}
+
 export interface Celebration {
   id: string;
   kind: 'badge' | 'rank' | 'weekly' | 'daily' | 'perk';
@@ -141,8 +155,9 @@ interface StoreValue {
   reorderGoals: (ids: string[]) => void;
   archiveGoal: (id: string, archived: boolean) => void;
   removeGoal: (id: string) => void;
-  /** Join two goals: the kept goal keeps its history and takes the other goal's history. */
-  mergeGoals: (keepId: string, removeId: string) => boolean;
+  /** Join two goals: the kept goal keeps its history and takes the other goal's history.
+  * Returns what moved, or null when nothing changed. */
+  mergeGoals: (keepId: string, removeId: string) => MergeResult | null;
   toggleCheckin: (goalId: string) => 'added' | 'removed';
  toggleMilestone: (goalId: string, milestoneId: string) => void;
  addMilestone: (goalId: string, title: string) => void;
@@ -623,14 +638,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
  // Join two goals: keep one, and give it the check-ins and milestones of the other.
  const mergeGoals = useCallback(
- (keepId: string, removeId: string): boolean => {
- if (!keepId || !removeId || keepId === removeId) return false;
- let ok = false;
+ (keepId: string, removeId: string): MergeResult | null => {
+ if (!keepId || !removeId || keepId === removeId) return null;
+ let result: MergeResult | null = null;
  apply((s) => {
  const keep = s.goals.find((g) => g.id === keepId);
  const gone = s.goals.find((g) => g.id === removeId);
  if (!keep || !gone) return s;
- ok = true;
  const dates = new Set(s.checkins.filter((c) => c.goalId === keepId).map((c) => c.date));
  const moved = s.checkins
  .filter((c) => c.goalId === removeId && !dates.has(c.date))
@@ -638,6 +652,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  const haveTitles = new Set((keep.milestones || []).map((m) => normalize(m.title)));
  const extra = (gone.milestones || []).filter((m) => !haveTitles.has(normalize(m.title)));
  const notes = [keep.notes, gone.notes].filter((n) => !!n && !!n.trim()).join(' · ').slice(0, 500);
+ // Count the history the kept goal holds after the join, for the message we show.
+ const keptCheckins = s.checkins.filter((c) => c.goalId === keepId || c.goalId === removeId).length;
+ const keptSteps = (keep.milestones || []).length + extra.length;
+ result = {
+ keepTitle: keep.title,
+ goneTitle: gone.title,
+ movedCheckins: moved.length,
+ movedSteps: extra.length,
+ totalCheckins: keptCheckins,
+ totalSteps: keptSteps,
+ };
  return {
  ...s,
  goals: s.goals
@@ -654,7 +679,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  checkins: [...s.checkins.filter((c) => c.goalId !== removeId), ...moved],
  };
  });
- return ok;
+ return result;
  },
  [apply]
  );
@@ -1061,7 +1086,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  if (keep.id === gone.id) return 'Those are the same goal. Nothing was changed.';
  const done = mergeGoals(keep.id, gone.id);
  if (!done) return 'The goals could not be merged. Try again.';
- return `Merged "${gone.title}" into "${keep.title}". All history is now under "${keep.title}".`;
+ return `Merged "${done.goneTitle}" into "${done.keepTitle}". "${done.keepTitle}" now holds ${done.totalCheckins} check-in${done.totalCheckins === 1 ? '' : 's'} and ${done.totalSteps} step${done.totalSteps === 1 ? '' : 's'}. Moved: ${done.movedCheckins} check-in${done.movedCheckins === 1 ? '' : 's'} and ${done.movedSteps} step${done.movedSteps === 1 ? '' : 's'}.`;
  }
  case 'read_website': {
  const url = String(args.url || '').trim();

@@ -256,8 +256,8 @@ export function Goals() {
                   className="icon-btn"
                   title="Restore goal"
                   onClick={() => {
-                    archiveGoal(g.id, false);
-                    notify('Goal restored.');
+                     archiveGoal(g.id, false);
+ notify(`"${g.title}" is active again, with all of its history.`);
                   }}
                 >
                   <ArchiveRestore size={15} />
@@ -632,14 +632,18 @@ export function Goals() {
  onSave={handleSave}
  otherGoals={goals.filter((g) => g.id !== modal.goal?.id)}
  onMerge={(keepId, removeId) => {
- const keep = goals.find((g) => g.id === keepId);
- const gone = goals.find((g) => g.id === removeId);
- if (!mergeGoals(keepId, removeId)) {
- notify('The goals could not be merged.');
+ setModal({ open: false });
+ const result = mergeGoals(keepId, removeId);
+ if (!result) {
+ notify('The goals could not be merged. Nothing was changed.');
  return;
  }
- setModal({ open: false });
- notify(`Merged "${gone?.title || 'the goal'}" into "${keep?.title || 'the goal'}".`);
+ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+ notify(
+ `"${result.goneTitle}" joined "${result.keepTitle}". "${result.keepTitle}" now holds ` +
+ `${plural(result.totalCheckins, 'check-in')} and ${plural(result.totalSteps, 'step')}. ` +
+ `Moved: ${plural(result.movedCheckins, 'check-in')} and ${plural(result.movedSteps, 'step')}.`
+ );
  }}
  />
  )}
