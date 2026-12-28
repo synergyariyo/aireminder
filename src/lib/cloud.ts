@@ -3,7 +3,10 @@ import type { Checkin, Goal, Settings } from '../types';
 /** Base path of our Cloudflare Pages Functions. Set VITE_API_BASE to use another Worker. */
 const API = (((import.meta.env.VITE_API_BASE as string | undefined) || '/api').trim()).replace(/\/+$/, '');
 
-export class CloudError extends Error {}
+export class CloudError extends Error {
+ /** The HTTP status the server sent, when there was one. */
+ status?: number;
+}
 
 export interface AccountUser {
  email: string;
@@ -485,7 +488,9 @@ export async function cloudTranscribe(blob: Blob, context = ''): Promise<string>
  } catch {
  /* not JSON */
  }
- throw new CloudError(msg || `The recording could not be transcribed (status ${res.status}).`);
+ const err = new CloudError(msg || `The recording could not be transcribed (status ${res.status}).`);
+ err.status = res.status;
+ throw err;
  }
  const j: any = await res.json().catch(() => null);
  const text = String(j?.text || '').trim();

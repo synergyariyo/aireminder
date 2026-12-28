@@ -3,6 +3,50 @@ import { providerUrl } from './ai.js';
 
 const MAX_AUDIO_BYTES = 12_000_000;
 
+/** True when this Worker has the Cloudflare AI binding, which does speech to text for free. */
+function hasAI(env) {
+ return !!(env && env.AI && typeof env.AI.run === 'function');
+}
+
+function toBase64(bytes) {
+ let out = '';
+ const step = 0x8000;
+ for (let i = 0; i < bytes.length; i += step) out += String.fromCharCode(...bytes.subarray(i, i + step));
+ return btoa(out);
+}
+
+/**
+ * Speak a voice note with Cloudflare's own speech model. No key and no outside service.
+ * It tries the new model first, then the older one, and both ways of giving the audio.
+ * Returns the text, or null when Cloudflare has no speech model on this account.
+ */
+async function speakWithCloud(env, file, prompt) {
+ if (!hasAI(env)) return null;
+ let bytes;
+ try {
+ bytes = new Uint8Array(await file.arrayBuffer());
+ } catch {
+ return null;
+ }
+ const b64 = toBase64(bytes);
+ const tries = [
+ { model: '@cf/openai/whisper-large-v3-turbo', input: { audio: b64, task: 'transcribe', language: 'en', initial_prompt: prompt } },
+ { model: '@cf/openai/whisper-large-v3-turbo', input: { audio: bytes } },
+ { model: '@cf/openai/whisper', input: { audio: b64 } },
+ { model: '@cf/openai/whisper', input: { audio: bytes } },
+ ];
+ for (const t of tries) {
+ try {
+ const out = await env.AI.run(t.model, t.input);
+ const text = (typeof out === 'string' ? out : String((out && (out.text || (out.result && out.result.text))) || '')).trim();
+ if (text) return text;
+ } catch {
+ /* try the next shape */
+ }
+ }
+ return null;
+}
+
 // POST /api/transcribe  Multipart form field "audio" (and optional "model").
 // Cloudflare sends the recording to the saved AI endpoint (/audio/transcriptions).
 // When the user's own key fails, the admin shared key is used instead.
@@ -31,7 +75,10 @@ export async function onRequestPost(context) {
  }
  const ownOk = !!(saved && saved.apiBaseUrl && saved.apiKey);
  const sharedOk = !!(shared && shared.apiBaseUrl && shared.apiKey);
- if (!ownOk && !sharedOk) return json({ error: 'The AI is not connected yet. Ask the admin to add the shared key.' }, 503);
+ const cloudOk = hasAI(env);
+ if (!ownOk && !sharedOk && !cloudOk) {
+ return json({ error: 'Voice notes are not set up on this account yet. Use the mic button to speak your note instead.' }, 503);
+ }
 
  let form;
  try {
@@ -70,18 +117,19 @@ export async function onRequestPost(context) {
  }
  };
 
+ // Help the model with fast speech, Nigerian-accented English, and the user's own names.
+ const hints = String(form.get('context') || '').trim().slice(0, 900);
+ const prompt =
+ 'Transcribe this voice note carefully. It may be fast speech. The speaker may have a Nigerian accent. ' +
+ 'Keep names, place names and brand names exactly as said. This is a personal goal and task note. ' +
+ (hints ? 'Names and topics the user often mentions: ' + hints + '. ' : '');
+
  const send = async (base, key, modelName) => {
  const target = providerUrl(base, '/audio/transcriptions');
  if (!target) return { res: null, badUrl: true };
  const up = new FormData();
  up.append('file', file, file.name || 'voice.webm');
  up.append('model', modelName);
- // Help the model with fast speech, Nigerian-accented English, and the user's own names.
- const context = String(form.get('context') || '').trim().slice(0, 900);
- const prompt =
- 'Transcribe this voice note carefully. It may be fast speech. The speaker may have a Nigerian accent. ' +
- 'Keep names, place names and brand names exactly as said. This is a personal goal and task note. ' +
- (context ? 'Names and topics the user often mentions: ' + context + '. ' : '');
  up.append('language', 'en');
  up.append('prompt', prompt);
  try {
@@ -105,6 +153,13 @@ export async function onRequestPost(context) {
  });
  }
  }
+ // 2) Cloudflare's own speech model. It needs no key, so every user gets it.
+ // The per-user limit above already covers this call, so no extra count here.
+ if (cloudOk) {
+ const text = await speakWithCloud(env, file, prompt);
+ if (text) return json({ text, word_count: text.split(/\s+/).length, source: 'cloudflare' });
+ }
+
  if (sharedOk) {
  // Total shared-key calls are also capped, across all users.
  const sharedQuota = await consumeAiQuota(env, 'shared', AI_LIMITS.shared);

@@ -5,7 +5,7 @@ import { useStore } from '../store';
 import { isOnline } from '../lib/ai';
 import { createRecognizer, isSpeaking, onSpeakingChange, stopSpeaking, type Recognizer } from '../lib/speech';
 import { fileToDoc } from '../lib/docs';
-import { cloudTranscribe } from '../lib/cloud';
+import { cloudTranscribe, CloudError } from '../lib/cloud';
 import { RichText } from './RichText';
 
 const SUGGESTIONS = ['Start my day', 'What are my goals?', 'How am I doing?', 'Add goal: exercise for 30 minutes every day'];
@@ -146,7 +146,14 @@ export function Chat() {
  const text = await cloudTranscribe(blob, [state.settings.name.trim(), names].filter(Boolean).join('. '));
   await sendMessage(text);
   } catch (err) {
-  notify(err instanceof Error ? err.message : 'The voice note could not be transcribed.');
+  // No speech model on the account: fall back to live voice typing, which the browser does itself.
+  const msg = err instanceof Error ? err.message : '';
+  if (err instanceof CloudError && (err.status === 503 || /not set up|not connected/i.test(msg))) {
+  notify('Voice notes are not set up yet. I started voice typing instead — speak your note now.');
+  if (!listening) toggleMic();
+  return;
+  }
+  notify(msg || 'The voice note could not be transcribed.');
   }
   })();
   };
