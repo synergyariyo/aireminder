@@ -35,6 +35,7 @@ export function cleanGoals(input) {
  cadence: ['daily', 'weekly', 'monthly', 'yearly', 'every10years', 'custom', 'once'].includes(g?.cadence)
  ? g.cadence
  : 'daily',
+ timeOfDay: ['morning', 'afternoon', 'evening', 'longterm'].includes(g?.timeOfDay) ? g.timeOfDay : undefined,
  targetDate: /^\d{4}-\d{2}-\d{2}$/.test(g?.targetDate) ? g.targetDate : undefined,
  targetTime: /^\d{2}:\d{2}$/.test(g?.targetTime) ? g.targetTime : undefined,
  intervalDays: Number(g?.intervalDays) > 0 ? Math.min(3650, Math.round(Number(g.intervalDays))) : undefined,

@@ -36,6 +36,7 @@ import { onRequestGet as getShare, onRequestPost as postShare } from '../functio
 import { onRequestGet as getHistory, onRequestPost as postHistory, cleanReminderEntries, mergeReminderEntries } from '../functions/api/history.js';
 import { onRequestPost as postRead } from '../functions/api/read.js';
 import { onRequestPost as postTranscribe } from '../functions/api/transcribe.js';
+import { onRequestGet as getSupport, onRequestPost as postSupport } from '../functions/api/support.js';
 import { onRequestPost as postAuth, onRequestDelete as deleteAuth, onRequestGet as getMe } from '../functions/api/auth.js';
 import { onRequestGet as getAdmin, onRequestPost as postAdmin } from '../functions/api/admin.js';
 import { onRequestGet as getPush, onRequestPost as postPush } from '../functions/api/push.js';
@@ -232,6 +233,12 @@ export default {
  if (request.method === 'POST') return postAdmin({ request, env });
  return json({ error: 'Method not allowed.' }, 405);
  }
+ if (path === '/api/support') {
+ if (request.method === 'GET') return getSupport({ request, env });
+ if (request.method === 'POST') return postSupport({ request, env });
+ return json({ error: 'Method not allowed.' }, 405);
+ }
+
  if (path === '/api/transcribe') {
  if (request.method === 'POST') return postTranscribe({ request, env });
  return json({ error: 'Method not allowed.' }, 405);

@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowUp, AudioLines, Eraser, Globe, Mic, MicOff, Paperclip, Square, VolumeX, X } from 'lucide-react';
+import { ArrowUp, AudioLines, Eraser, Mic, MicOff, Paperclip, Square, VolumeX } from 'lucide-react';
 import { AILogo } from './Logo';
 import { useStore } from '../store';
 import { isOnline } from '../lib/ai';
 import { createRecognizer, isSpeaking, onSpeakingChange, stopSpeaking, type Recognizer } from '../lib/speech';
 import { fileToDoc } from '../lib/docs';
-import { cloudReadUrl, cloudTranscribe } from '../lib/cloud';
+import { cloudTranscribe } from '../lib/cloud';
 import { RichText } from './RichText';
-import type { DocFile } from '../types';
 
 const SUGGESTIONS = ['Start my day', 'What are my goals?', 'How am I doing?', 'Add goal: exercise for 30 minutes every day'];
 
@@ -19,10 +18,13 @@ export function Chat() {
  const endRef = useRef<HTMLDivElement | null>(null);
  const inputRef = useRef<HTMLTextAreaElement | null>(null);
  const fileRef = useRef<HTMLInputElement | null>(null);
- const [siteOpen, setSiteOpen] = useState(false);
- const [siteUrl, setSiteUrl] = useState('');
- const [siteQ, setSiteQ] = useState('');
- const [siteBusy, setSiteBusy] = useState(false);
+ // On a phone keyboard, Enter adds a new line, so the message needs a second Enter or the send button.
+ const touchRef = useRef(false);
+ const lastEnterRef = useRef(0);
+ const [enterHint, setEnterHint] = useState(false);
+ useEffect(() => {
+ touchRef.current = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+ }, []);
  const [recording, setRecording] = useState(false);
  const recorderRef = useRef<MediaRecorder | null>(null);
  const chunksRef = useRef<Blob[]>([]);
@@ -107,35 +109,6 @@ export function Chat() {
   if (fileRef.current) fileRef.current.value = '';
   };
 
-  /* ---------- Read a website ---------- */
-  const readSite = async (e?: FormEvent) => {
-  e?.preventDefault();
-  const url = siteUrl.trim();
-  if (!url || siteBusy) return;
-  setSiteBusy(true);
-  try {
-  const page = await cloudReadUrl(url);
-  const doc: DocFile = {
-  id: `${Date.now()}-web`,
-  name: page.title.slice(0, 80) || url,
-  size: page.text.length,
-  kind: 'text',
-  text: page.text.slice(0, 20000),
-  addedAt: Date.now(),
-  };
-  addDoc(doc);
-  const q = siteQ.trim() || 'Summarize this page for me.';
-  setSiteOpen(false);
-  setSiteUrl('');
-  setSiteQ('');
-  await sendMessage(`I just read the webpage “${doc.name}” (${url}). It is now in my documents. ${q}`);
-  } catch (err) {
-  notify(err instanceof Error ? err.message : 'The website could not be read.');
-  } finally {
-  setSiteBusy(false);
-  }
-  };
-
   /* ---------- Voice note ---------- */
   const toggleRecording = async () => {
   if (recording) {
@@ -168,7 +141,9 @@ export function Chat() {
   void (async () => {
   try {
   notify('Transcribing your voice note…');
-  const text = await cloudTranscribe(blob);
+  // Send the user's own names and goal topics, so the model hears them right.
+ const names = state.goals.slice(0, 12).map((g) => g.title).join(', ');
+ const text = await cloudTranscribe(blob, [state.settings.name.trim(), names].filter(Boolean).join('. '));
   await sendMessage(text);
   } catch (err) {
   notify(err instanceof Error ? err.message : 'The voice note could not be transcribed.');
@@ -257,31 +232,7 @@ export function Chat() {
           <div ref={endRef} />
         </div>
 
-         {siteOpen && (
- <form className="site-row" onSubmit={readSite}>
- <button type="button" className="icon-btn" onClick={() => setSiteOpen(false)} title="Close" aria-label="Close">
- <X size={16} />
- </button>
- <input
- value={siteUrl}
- onChange={(e) => setSiteUrl(e.target.value)}
- placeholder="https://example.com/article"
- aria-label="Website address"
- required
- />
- <input
- value={siteQ}
- onChange={(e) => setSiteQ(e.target.value)}
- placeholder="Your question (optional)"
- aria-label="Question about the page"
- />
- <button type="submit" className="btn btn-soft" disabled={siteBusy || !siteUrl.trim()}>
- <Globe size={15} /> {siteBusy ? 'Reading…' : 'Read page'}
- </button>
- </form>
- )}
-
- <form className="composer" onSubmit={submit}>
+         <form className="composer" onSubmit={submit}>
  <button type="button" className={`icon-btn ${listening ? 'is-rec' : ''}`} onClick={toggleMic} title="Dictate into the text box">
  {listening ? <MicOff size={18} /> : <Mic size={18} />}
  </button>
@@ -291,27 +242,41 @@ export function Chat() {
  <button type="button" className="icon-btn" onClick={() => fileRef.current?.click()} title="Attach a document" aria-label="Attach a document">
  <Paperclip size={18} />
  </button>
- <button type="button" className={`icon-btn ${siteOpen ? 'is-rec' : ''}`} onClick={() => setSiteOpen((v) => !v)} title="Read a website" aria-label="Read a website">
- <Globe size={18} />
- </button>
  <input ref={fileRef} type="file" multiple accept=".txt,.md,.csv,.json,.log,.yaml,.yml,text/*" className="visually-hidden" onChange={(e) => void onFiles(e.target.files)} style={{ display: 'none' }} />
           <textarea
             ref={inputRef}
             rows={1}
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                submit();
-              }
-            }}
+             onKeyDown={(e) => {
+ if (e.key === 'Enter' && !e.shiftKey) {
+ e.preventDefault();
+ if (!touchRef.current) {
+ submit();
+ return;
+ }
+ // Phone keyboards: the first Enter only marks your place. Press again within 3 seconds to send.
+ const now = Date.now();
+ if (now - lastEnterRef.current < 3000) {
+ lastEnterRef.current = 0;
+ setEnterHint(false);
+ submit();
+ } else {
+ lastEnterRef.current = now;
+ setEnterHint(true);
+ window.setTimeout(() => {
+ if (Date.now() - lastEnterRef.current >= 2900) setEnterHint(false);
+ }, 3100);
+ }
+ }
+ }}
             placeholder={listening ? 'Listening… speak now' : 'Message Reminder…'}
           />
-          <button type="submit" className="send-btn" disabled={!input.trim() || isBusy} aria-label="Send">
-            <ArrowUp size={18} />
-          </button>
-        </form>
+           <button type="submit" className="send-btn" disabled={!input.trim() || isBusy} aria-label="Send">
+ <ArrowUp size={18} />
+ </button>
+ </form>
+ {enterHint && <p className="hint-line">Press Enter again to send, or tap the send button.</p>}
       </div>
     </div>
   );

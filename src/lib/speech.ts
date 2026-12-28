@@ -285,6 +285,9 @@ export function createRecognizer(handlers: RecognizerHandlers): Recognizer {
 
   let rec: any = null;
   let want = false;
+  // Words the browser heard but has not marked as final yet. They are sent before a restart,
+  // so fast speech is not lost between short pauses.
+  let pending = '';
   // Hang guard: if the microphone keeps dying and restarting fast, stop for good.
   let restarts = 0;
   let lastStart = 0;
@@ -292,17 +295,32 @@ export function createRecognizer(handlers: RecognizerHandlers): Recognizer {
   const build = () => {
     rec = new SR();
     rec.lang = handlers.lang || 'en-US';
-    rec.continuous = true;
-    rec.interimResults = false;
-    rec.maxAlternatives = 1;
-    rec.onresult = (e: any) => {
-      let text = '';
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        if (e.results[i].isFinal) text += e.results[i][0].transcript;
-      }
-      text = text.trim();
-      if (text) handlers.onFinal(text);
-    };
+     rec.continuous = true;
+ // Interim results are kept, so nothing is dropped while the user speaks fast.
+ rec.interimResults = true;
+ rec.maxAlternatives = 3;
+ rec.onresult = (e: any) => {
+ let finalText = '';
+ let interimText = '';
+ for (let i = e.resultIndex; i < e.results.length; i++) {
+ const res = e.results[i];
+ let best = '';
+ // Take the reading the browser trusts most, not always the first one.
+ for (let a = 0; a < (res?.length || 0); a++) {
+ const t = String(res[a]?.transcript || '');
+ if (t.length > best.length) best = t;
+ }
+ if (res?.isFinal) finalText += best;
+ else interimText += best;
+ }
+ const fin = finalText.trim();
+ if (fin) {
+ pending = '';
+ handlers.onFinal(fin);
+ } else {
+ pending = interimText.trim();
+ }
+ };
     rec.onerror = (e: any) => {
       const err = String(e?.error || 'unknown');
       if (err === 'not-allowed' || err === 'service-not-allowed') {
@@ -313,6 +331,12 @@ export function createRecognizer(handlers: RecognizerHandlers): Recognizer {
     };
      rec.onend = () => {
  handlers.onListeningChange?.(false);
+ // Send the words that were heard but never marked final, so they are not lost.
+ if (pending) {
+ const last = pending;
+ pending = '';
+ handlers.onFinal(last);
+ }
  if (!want) return;
  const now = Date.now();
  restarts = now - lastStart < 2000 ? restarts + 1 : 0;
@@ -323,6 +347,7 @@ export function createRecognizer(handlers: RecognizerHandlers): Recognizer {
  handlers.onError?.('restart-loop');
  return;
  }
+ // Restart quickly, so words spoken right after a pause are still heard.
  window.setTimeout(() => {
  if (!want) return;
  try {
@@ -331,7 +356,7 @@ export function createRecognizer(handlers: RecognizerHandlers): Recognizer {
  } catch {
  /* already started */
  }
- }, 350);
+ }, 150);
  };
   };
 

@@ -76,6 +76,14 @@ export async function onRequestPost(context) {
  const up = new FormData();
  up.append('file', file, file.name || 'voice.webm');
  up.append('model', modelName);
+ // Help the model with fast speech, Nigerian-accented English, and the user's own names.
+ const context = String(form.get('context') || '').trim().slice(0, 900);
+ const prompt =
+ 'Transcribe this voice note carefully. It may be fast speech. The speaker may have a Nigerian accent. ' +
+ 'Keep names, place names and brand names exactly as said. This is a personal goal and task note. ' +
+ (context ? 'Names and topics the user often mentions: ' + context + '. ' : '');
+ up.append('language', 'en');
+ up.append('prompt', prompt);
  try {
  const res = await fetch(target.toString(), { method: 'POST', headers: { Authorization: 'Bearer ' + key }, body: up });
  return { res, badUrl: false };

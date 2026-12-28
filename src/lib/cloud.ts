@@ -465,10 +465,12 @@ export async function cloudReadUrl(url: string): Promise<{ title: string; text: 
  return { title: String(j.title || url), text: String(j.text) };
 }
 
-/** Send a voice recording to Cloudflare; it returns the spoken text. */
-export async function cloudTranscribe(blob: Blob): Promise<string> {
+/** Send a voice recording to Cloudflare; it returns the spoken text.
+ * context is optional text with names and topics, so the model hears them right. */
+export async function cloudTranscribe(blob: Blob, context = ''): Promise<string> {
  const form = new FormData();
  form.append('audio', blob, 'voice-note.webm');
+ if (context.trim()) form.append('context', context.trim().slice(0, 900));
  let res: Response;
  try {
  res = await fetch(`${API}/transcribe`, { method: 'POST', credentials: 'include', body: form });
@@ -489,4 +491,40 @@ export async function cloudTranscribe(blob: Blob): Promise<string> {
  const text = String(j?.text || '').trim();
  if (!text) throw new CloudError('The AI service returned no text for the recording.');
  return text;
+}
+
+/* ---------------- Support (feedback and reviews) ---------------- */
+
+export interface SupportItem {
+ id: string;
+ kind: string;
+ name: string;
+ email: string;
+ rating: number;
+ message: string;
+ read: boolean;
+ at: number;
+}
+
+/** Send feedback or a review from the public Support page. No sign-in needed. */
+export async function submitSupport(input: {
+ kind: string;
+ message: string;
+ name?: string;
+ email?: string;
+ rating?: number;
+}): Promise<void> {
+ await call('POST', '/support', input);
+}
+
+/** Admin only: every feedback and review, newest first. */
+export async function adminSupport(): Promise<{ items: SupportItem[]; unread: number }> {
+ const res = await call('GET', '/support');
+ const j: any = await res.json().catch(() => null);
+ return { items: Array.isArray(j?.items) ? j.items : [], unread: Number(j?.unread) || 0 };
+}
+
+/** Admin only: mark one feedback or review as read. */
+export async function markSupportRead(id: string): Promise<void> {
+ await call('POST', '/support', { action: 'read', id });
 }

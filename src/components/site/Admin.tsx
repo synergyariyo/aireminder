@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ChevronLeft, KeyRound, Lock, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
-import { adminAction, adminList, type AdminPasswordRequest, type AdminUsage, type AdminUserRow } from '../../lib/cloud';
+import { ChevronLeft, KeyRound, Lock, MessageSquare, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
+import { adminAction, adminList, adminSupport, markSupportRead, type AdminPasswordRequest, type AdminUsage, type AdminUserRow, type SupportItem } from '../../lib/cloud';
 
 export function AdminPage({ onBack }: { onBack: () => void }) {
  const [rows, setRows] = useState<AdminUserRow[]>([]);
@@ -15,9 +15,20 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
  const [busy, setBusy] = useState(false);
  const [err, setErr] = useState('');
  const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
+ const [support, setSupport] = useState<SupportItem[]>([]);
+
+ const loadSupport = async () => {
+ try {
+ const s = await adminSupport();
+ setSupport(s.items);
+ } catch {
+ /* keep the last list */
+ }
+ };
 
  const load = async () => {
  setErr('');
+ void loadSupport();
  try {
  const r = await adminList();
  setRows(r.users);
@@ -113,6 +124,52 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
  </div>
 
  {err && <p className="test-result bad">{err}</p>}
+
+ <section className="card set-card">
+ <div className="set-head">
+ <span className="set-icon">
+ <MessageSquare size={18} />
+ </span>
+ <div>
+ <h3>Support messages ({support.filter((s) => !s.read).length} new)</h3>
+ <p className="muted">Feedback and reviews sent from the Support page on the site.</p>
+ </div>
+ </div>
+ {support.length === 0 ? (
+ <p className="muted">No messages yet.</p>
+ ) : (
+ <ul className="support-list">
+ {support.map((s) => (
+ <li key={s.id} className={`support-item ${s.read ? '' : 'is-new'}`}>
+ <div className="support-meta">
+ <strong>{s.kind}</strong>
+ {s.rating > 0 && <span>{'★'.repeat(s.rating)}</span>}
+ <span className="muted">{new Date(s.at).toLocaleString()}</span>
+ {s.name && <span className="muted">{s.name}</span>}
+ {s.email && <a href={`mailto:${s.email}`} className="muted">{s.email}</a>}
+ </div>
+ <p>{s.message}</p>
+ {!s.read && (
+ <button
+ className="btn btn-ghost"
+ disabled={busy}
+ onClick={async () => {
+ try {
+ await markSupportRead(s.id);
+ await loadSupport();
+ } catch (e) {
+ setErr(e instanceof Error ? e.message : 'Could not mark this message.');
+ }
+ }}
+ >
+ Mark as read
+ </button>
+ )}
+ </li>
+ ))}
+ </ul>
+ )}
+ </section>
 
  <section className="card set-card">
  <div className="set-head">

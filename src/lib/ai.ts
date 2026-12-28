@@ -8,7 +8,7 @@ export interface ToolCtx {
   checkins: Checkin[];
   docs: DocFile[];
   now: Date;
-  runTool: (name: string, args: Record<string, any>) => string;
+  runTool: (name: string, args: Record<string, any>) => string | Promise<string>;
 }
 
 export interface ChatTurn {
@@ -108,6 +108,8 @@ function buildSystemPrompt(settings: Settings, ctx: ToolCtx, light = false): str
     'Your job: help the user set goals, plan the day, stay consistent, and celebrate progress. Be warm, clear and brief. Use short paragraphs and short lists.',
     'Base your guidance on the Bible and the user\'s documents. Do not quote or mention any Bible verse or scripture unless the user asks for it.',
     'You can change the user\'s goals with the provided tools. Use create_goal when the user names a new goal or task. Use complete_goal when the user says they did something. Use list_goals or get_progress to check facts before you answer questions about progress. After a tool call, confirm in one short sentence.',
+ 'Use edit_goal when the user wants to change a goal (name, note, category, how often, target date or time, part of the day). Use restore_goal to bring an archived goal back. Use merge_goals when two goals are duplicates, and ask which one to keep first.',
+ 'Use read_website when the user shares a link or asks about a page on the web. Then answer from the page text you got back.',
     'If the user asks for a plan for today, suggest 2 to 4 concrete actions that fit their goals and the weekday (Sunday is a day for church and rest for many people).',
  'When the user names a new goal or task and did not say when it should happen, ask for the time frame: every day, every week, every month, every year, every 10 years, a custom repeat, or one-time with a fixed date and time. Also ask what time of day they want it, if useful. Do not create the goal until the time frame is clear.',
  'Do the extraction work professionally and completely: read everything the user sends, pull out every goal, date and detail, and confirm what you saved.',
@@ -183,10 +185,71 @@ const TOOLS = [
       },
     },
   },
-  {
-    type: 'function',
-    function: { name: 'list_goals', description: 'List the user\'s goals with their progress.', parameters: { type: 'object', properties: {} } },
-  },
+   {
+ type: 'function',
+ function: {
+ name: 'edit_goal',
+ description: 'Change a goal the user already has: title, notes, category, how often it repeats (cadence), its target date or time, or the part of the day it belongs to. Use this instead of making a new goal when the user wants to change one.',
+ parameters: {
+ type: 'object',
+ properties: {
+ title: { type: 'string', description: 'The goal title, or a part of it, to find the goal.' },
+ newTitle: { type: 'string', description: 'The new title, when the user wants to rename the goal.' },
+ notes: { type: 'string', description: 'New note for the goal.' },
+ category: { type: 'string', enum: [...CATEGORIES] },
+ cadence: { type: 'string', enum: ['daily', 'weekly', 'monthly', 'yearly', 'every10years', 'custom', 'once'] },
+ targetDate: { type: 'string', description: 'New target date, format YYYY-MM-DD.' },
+ targetTime: { type: 'string', description: 'New target time, format HH:MM (24h).' },
+ intervalDays: { type: 'number', description: 'For cadence=custom: repeat every N days.' },
+ timeOfDay: { type: 'string', enum: ['morning', 'afternoon', 'evening', 'longterm'] },
+ },
+ required: ['title'],
+ },
+ },
+ },
+ {
+ type: 'function',
+ function: {
+ name: 'restore_goal',
+ description: 'Bring an archived goal back to the active list, with all of its history. Do this instead of creating a new goal.',
+ parameters: {
+ type: 'object',
+ properties: { title: { type: 'string', description: 'The archived goal title, or a part of it.' } },
+ required: ['title'],
+ },
+ },
+ },
+ {
+ type: 'function',
+ function: {
+ name: 'merge_goals',
+ description: 'Join two goals that are the same or very close. The kept goal keeps its history and gets the other goal\'s check-ins and milestones. The other goal is removed. Ask the user which goal to keep before you call this.',
+ parameters: {
+ type: 'object',
+ properties: {
+ keepTitle: { type: 'string', description: 'The goal to keep.' },
+ removeTitle: { type: 'string', description: 'The goal to remove after merging.' },
+ },
+ required: ['keepTitle', 'removeTitle'],
+ },
+ },
+ },
+ {
+ type: 'function',
+ function: {
+ name: 'read_website',
+ description: 'Read a web page for the user. The page text is saved as a document the user can ask about. Use this when the user shares a link or asks what is on a site.',
+ parameters: {
+ type: 'object',
+ properties: { url: { type: 'string', description: 'The full web address, starting with https://.' } },
+ required: ['url'],
+ },
+ },
+ },
+ {
+ type: 'function',
+ function: { name: 'list_goals', description: 'List the user\'s goals with their progress.', parameters: { type: 'object', properties: {} } },
+ },
    {
  type: 'function',
  function: { name: 'get_progress', description: 'Get today\'s progress, the streak, and progress for each goal.', parameters: { type: 'object', properties: {} } },
@@ -419,7 +482,7 @@ export async function chatWithAgent(
  }
  let result: string;
  try {
- result = ctx.runTool(call.name, args);
+ result = await ctx.runTool(call.name, args);
  } catch (e) {
  result = `Tool error: ${e instanceof Error ? e.message : String(e)}`;
  }
@@ -810,7 +873,8 @@ export function offlineReply(input: string, settings: Settings, ctx: ToolCtx): s
       .replace(/\s+as\s+done$/i, '')
       .trim();
     if (!target) return 'Which goal did you finish? Say "Done with ..." and add the goal name.';
-    const res = ctx.runTool('complete_goal', { title: target });
+    // The offline helper only calls tools that answer at once.
+    const res = ctx.runTool('complete_goal', { title: target }) as string;
     return res.startsWith('No goal matches')
       ? `I could not find a goal like "${target}". Say "What are my goals?" to see your list.`
       : res;

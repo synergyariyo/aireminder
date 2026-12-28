@@ -16,7 +16,7 @@ import { dayKey, hhmm } from './lib/date';
 import { goalDoneNow, goalProgress, todayItems } from './lib/calc';
 import { PERKS, WEEKLY_BONUS_POINTS, emptyRewards, normalizeRewards, rewardStats, weeklyProgress } from './lib/rewards';
 import { chatWithAgent, generateBriefing, generateCoach, generateNudge, guessCategory, suggestMilestones, type ChatTurn, type ToolCtx } from './lib/ai';
-import { getMe, loadBackupData, loadCloudData, loadCloudSettings, loadMissedReminders, logRemindersSent, login as apiLogin, logout as apiLogout, signup as apiSignup, saveCloudData, saveCloudSettings, type AccountUser } from './lib/cloud';
+import { cloudReadUrl, getMe, loadBackupData, loadCloudData, loadCloudSettings, loadMissedReminders, logRemindersSent, login as apiLogin, logout as apiLogout, signup as apiSignup, saveCloudData, saveCloudSettings, type AccountUser } from './lib/cloud';
 import { activeGoalCount, planLimits, type Plan } from './lib/plan';
 import { speak, speakMore, stopSpeaking } from './lib/speech';
 import { inferTimeOfDay, uid } from './lib/util';
@@ -141,6 +141,8 @@ interface StoreValue {
   reorderGoals: (ids: string[]) => void;
   archiveGoal: (id: string, archived: boolean) => void;
   removeGoal: (id: string) => void;
+  /** Join two goals: the kept goal keeps its history and takes the other goal's history. */
+  mergeGoals: (keepId: string, removeId: string) => boolean;
   toggleCheckin: (goalId: string) => 'added' | 'removed';
  toggleMilestone: (goalId: string, milestoneId: string) => void;
  addMilestone: (goalId: string, title: string) => void;
@@ -193,6 +195,20 @@ function findGoal(goals: Goal[], query: string): Goal | undefined {
     }
   }
   return bestScore > 0 ? best : undefined;
+}
+
+/** Like findGoal, but archived goals are searched too. */
+function findGoalAny(goals: Goal[], query: string): Goal | undefined {
+ const q = normalize(query);
+ if (!q) return undefined;
+ const exact = goals.find((g) => normalize(g.title) === q);
+ if (exact) return exact;
+ const contains = goals.filter((g) => {
+ const n = normalize(g.title);
+ return n.includes(q) || q.includes(n);
+ });
+ if (contains.length) return contains.sort((a, b) => a.title.length - b.title.length)[0];
+ return findGoal(goals, query);
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {
@@ -594,16 +610,54 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [apply]
   );
 
-  const removeGoal = useCallback(
-    (id: string) => {
-      apply((s) => ({
-        ...s,
-        goals: s.goals.filter((g) => g.id !== id),
-        checkins: s.checkins.filter((c) => c.goalId !== id),
-      }));
-    },
-    [apply]
-  );
+   const removeGoal = useCallback(
+ (id: string) => {
+ apply((s) => ({
+ ...s,
+ goals: s.goals.filter((g) => g.id !== id),
+ checkins: s.checkins.filter((c) => c.goalId !== id),
+ }));
+ },
+ [apply]
+ );
+
+ // Join two goals: keep one, and give it the check-ins and milestones of the other.
+ const mergeGoals = useCallback(
+ (keepId: string, removeId: string): boolean => {
+ if (!keepId || !removeId || keepId === removeId) return false;
+ let ok = false;
+ apply((s) => {
+ const keep = s.goals.find((g) => g.id === keepId);
+ const gone = s.goals.find((g) => g.id === removeId);
+ if (!keep || !gone) return s;
+ ok = true;
+ const dates = new Set(s.checkins.filter((c) => c.goalId === keepId).map((c) => c.date));
+ const moved = s.checkins
+ .filter((c) => c.goalId === removeId && !dates.has(c.date))
+ .map((c) => ({ ...c, goalId: keepId }));
+ const haveTitles = new Set((keep.milestones || []).map((m) => normalize(m.title)));
+ const extra = (gone.milestones || []).filter((m) => !haveTitles.has(normalize(m.title)));
+ const notes = [keep.notes, gone.notes].filter((n) => !!n && !!n.trim()).join(' · ').slice(0, 500);
+ return {
+ ...s,
+ goals: s.goals
+ .filter((g) => g.id !== removeId)
+ .map((g) =>
+ g.id === keepId
+ ? {
+ ...g,
+ notes: notes || undefined,
+ milestones: [...(g.milestones || []), ...extra],
+ }
+ : g
+ ),
+ checkins: [...s.checkins.filter((c) => c.goalId !== removeId), ...moved],
+ };
+ });
+ return ok;
+ },
+ [apply]
+ );
 
   /* ---------------- Rewards ---------------- */
 
@@ -899,8 +953,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
  /* ---------------- Agent tools ---------------- */
 
-  const runTool = useCallback(
-    (name: string, args: Record<string, any>): string => {
+   const runTool = useCallback(
+ (name: string, args: Record<string, any>): string | Promise<string> => {
       const now = new Date();
       const today = dayKey(now);
       const cur = stateRef.current;
@@ -968,8 +1022,71 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           apply((s) => ({ ...s, goals: s.goals.map((g) => (g.id === goal.id ? { ...g, archived: true } : g)) }));
           return `Archived "${goal.title}". It is now in the archived list.`;
         }
-        case 'list_goals': {
-          const active = cur.goals.filter((g) => !g.archived);
+         case 'edit_goal': {
+ const q = String(args.title || '').trim();
+ const goal = findGoalAny(cur.goals, q);
+ if (!goal) return `No goal matches "${q}". Use list_goals to see the goals.`;
+ const patch: Partial<Goal> = {};
+ const newTitle = String(args.newTitle || '').trim();
+ if (newTitle) patch.title = newTitle.slice(0, 140);
+ if (args.notes !== undefined) patch.notes = String(args.notes).slice(0, 500) || undefined;
+ if ((CATEGORIES as readonly string[]).includes(args.category)) patch.category = args.category as Category;
+ const cadences = ['daily', 'weekly', 'monthly', 'yearly', 'every10years', 'custom', 'once'];
+ if (cadences.includes(args.cadence)) patch.cadence = args.cadence as Cadence;
+ if (/^\d{4}-\d{2}-\d{2}$/.test(String(args.targetDate || ''))) patch.targetDate = String(args.targetDate);
+ if (/^\d{2}:\d{2}$/.test(String(args.targetTime || ''))) patch.targetTime = String(args.targetTime);
+ if (args.intervalDays !== undefined) patch.intervalDays = Math.max(1, Math.min(3650, Number(args.intervalDays) || 7));
+ const slots: TimeSlot[] = ['morning', 'afternoon', 'evening', 'longterm'];
+ if (slots.includes(args.timeOfDay)) patch.timeOfDay = args.timeOfDay;
+ if (!Object.keys(patch).length) return `Nothing to change for "${goal.title}".`;
+ apply((s) => ({ ...s, goals: s.goals.map((g) => (g.id === goal.id ? { ...g, ...patch } : g)) }));
+ const changed = Object.keys(patch).join(', ');
+ return `Updated "${patch.title || goal.title}" (${changed}).`;
+ }
+ case 'restore_goal': {
+ const q = String(args.title || '').trim();
+ const goal = findGoalAny(cur.goals, q);
+ if (!goal) return `No goal matches "${q}". Use list_goals to see the goals.`;
+ if (!goal.archived) return `"${goal.title}" is already active. Nothing was changed.`;
+ apply((s) => ({ ...s, goals: s.goals.map((g) => (g.id === goal.id ? { ...g, archived: false } : g)) }));
+ return `Brought "${goal.title}" back with all of its history.`;
+ }
+ case 'merge_goals': {
+ const keepQ = String(args.keepTitle || '').trim();
+ const goneQ = String(args.removeTitle || '').trim();
+ const keep = findGoalAny(cur.goals, keepQ);
+ const gone = findGoalAny(cur.goals, goneQ);
+ if (!keep) return `No goal matches "${keepQ}".`;
+ if (!gone) return `No goal matches "${goneQ}".`;
+ if (keep.id === gone.id) return 'Those are the same goal. Nothing was changed.';
+ const done = mergeGoals(keep.id, gone.id);
+ if (!done) return 'The goals could not be merged. Try again.';
+ return `Merged "${gone.title}" into "${keep.title}". All history is now under "${keep.title}".`;
+ }
+ case 'read_website': {
+ const url = String(args.url || '').trim();
+ if (!/^https:\/\//i.test(url)) return 'Error: give the full web address, starting with https://.';
+ // Reading a page needs the network, so this one returns a Promise.
+ return (async () => {
+ try {
+ const page = await cloudReadUrl(url);
+ const doc: DocFile = {
+ id: `${Date.now()}-web`,
+ name: page.title.slice(0, 80) || url,
+ size: page.text.length,
+ kind: 'text',
+ text: page.text.slice(0, 20000),
+ addedAt: Date.now(),
+ };
+ apply((s) => ({ ...s, docs: [doc, ...s.docs].slice(0, 60) }));
+ return `Read "${doc.name}" (${url}). The page is saved as a document. Page text:\n${page.text.slice(0, 6000)}`;
+ } catch (e) {
+ return `The page could not be read: ${e instanceof Error ? e.message : 'unknown error'}.`;
+ }
+ })();
+ }
+ case 'list_goals': {
+ const active = cur.goals.filter((g) => !g.archived);
           if (!active.length) return 'The user has no goals yet.';
           return active
             .map((g) => {
@@ -1029,11 +1146,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         default:
           return `Unknown tool: ${name}`;
       }
-    },
-    [apply, celebrateWin]
-  );
+     },
+ [apply, celebrateWin, mergeGoals]
+ );
 
-  const buildCtx = useCallback((): ToolCtx => {
+ const buildCtx = useCallback((): ToolCtx => {
     const s = stateRef.current;
     return { goals: s.goals, checkins: s.checkins, docs: s.docs, now: new Date(), runTool };
   }, [runTool]);
@@ -1344,6 +1461,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     reorderGoals,
     archiveGoal,
     removeGoal,
+    mergeGoals,
     toggleCheckin,
     toggleMilestone,
     addMilestone,

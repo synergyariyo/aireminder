@@ -5,14 +5,17 @@ import type { GoalInput } from '../store';
 import { CADENCE_LABEL, CATEGORY_COLORS, TIME_SLOT_LABEL, TIME_SLOT_ORDER, inferTimeOfDay } from '../lib/util';
 
 interface Props {
-  goal?: Goal;
-  onClose: () => void;
-  onSave: (input: GoalInput, id?: string) => void;
+ goal?: Goal;
+ onClose: () => void;
+ onSave: (input: GoalInput, id?: string) => void;
+ /** Other goals, so the user can join a duplicate goal into this one. */
+ otherGoals?: Goal[];
+ onMerge?: (keepId: string, removeId: string) => void;
 }
 
 const CADENCES: Cadence[] = ['daily', 'weekly', 'monthly', 'yearly', 'every10years', 'custom', 'once'];
 
-export function GoalModal({ goal, onClose, onSave }: Props) {
+export function GoalModal({ goal, onClose, onSave, otherGoals = [], onMerge }: Props) {
  const [title, setTitle] = useState(goal?.title ?? '');
  const [notes, setNotes] = useState(goal?.notes ?? '');
  const [cadence, setCadence] = useState<Cadence>(goal?.cadence ?? 'daily');
@@ -23,6 +26,7 @@ export function GoalModal({ goal, onClose, onSave }: Props) {
  const [timeOfDay, setTimeOfDay] = useState<TimeSlot | ''>(goal?.timeOfDay ?? '');
  const [slotTouched, setSlotTouched] = useState(!!goal?.timeOfDay);
  const [touched, setTouched] = useState(false);
+ const [mergeId, setMergeId] = useState('');
 
  // Until the user picks one, the part of the day follows the time and words typed.
  const slot: TimeSlot = slotTouched && timeOfDay ? timeOfDay : inferTimeOfDay(title || goal?.title || '', targetTime, cadence);
@@ -149,10 +153,40 @@ export function GoalModal({ goal, onClose, onSave }: Props) {
           <textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Why this matters, or a small detail" maxLength={500} />
         </label>
 
-        <div className="modal-actions">
-          <button type="button" className="btn btn-ghost" onClick={onClose}>
-            Cancel
-          </button>
+         {goal && onMerge && otherGoals.length > 0 && (
+ <div className="field">
+ <span>Duplicate goal? Join it into this one</span>
+ <div className="merge-row">
+ <select value={mergeId} onChange={(e) => setMergeId(e.target.value)} aria-label="Goal to merge in">
+ <option value="">Pick a goal…</option>
+ {otherGoals.map((g) => (
+ <option key={g.id} value={g.id}>
+ {g.title}
+ {g.archived ? ' (archived)' : ''}
+ </option>
+ ))}
+ </select>
+ <button
+ type="button"
+ className="btn btn-soft"
+ disabled={!mergeId}
+ onClick={() => {
+ if (!mergeId) return;
+ if (!window.confirm('Merge the other goal into this one? The other goal is removed, and its history joins this goal.')) return;
+ onMerge(goal.id, mergeId);
+ }}
+ >
+ Merge
+ </button>
+ </div>
+ <p className="hint-line">The other goal keeps its done marks and milestones here. Then it is removed.</p>
+ </div>
+ )}
+
+ <div className="modal-actions">
+ <button type="button" className="btn btn-ghost" onClick={onClose}>
+ Cancel
+ </button>
           <button type="submit" className="btn btn-primary">
             {goal ? 'Save changes' : 'Add goal'}
           </button>

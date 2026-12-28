@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowRight, Check, ChevronLeft, Menu, Moon, Sparkles, Sun, Target } from 'lucide-react';
+import { ArrowRight, Check, ChevronLeft, Menu, Moon, Sparkles, Star, Sun, Target } from 'lucide-react';
 import { useStore } from '../../store';
 import { AILogo } from '../Logo';
 import { DemoShot } from './DemoShot';
@@ -10,6 +10,8 @@ import {
  resetPassword,
  resetWithQuestion,
  saveCloudSettings,
+ submitSupport,
+ CloudError,
 } from '../../lib/cloud';
 
 import type { SiteRoute } from '../../types';
@@ -44,6 +46,7 @@ const SITE_LINKS: { route: SiteRoute; label: string }[] = [
  { route: 'trial', label: 'Free Trial' },
  { route: 'faq', label: 'FAQ' },
  { route: 'news', label: 'News' },
+ { route: 'support', label: 'Support' },
 ];
 
 export function SiteShell({ route, go, children }: { route: SiteRoute; go: (r: SiteRoute) => void; children: React.ReactNode }) {
@@ -93,6 +96,7 @@ export function SiteShell({ route, go, children }: { route: SiteRoute; go: (r: S
  <button className="btn-link" onClick={() => nav('pricing')}>Pricing</button>
  <button className="btn-link" onClick={() => nav('faq')}>FAQ</button>
  <button className="btn-link" onClick={() => nav('news')}>News</button>
+ <button className="btn-link" onClick={() => nav('support')}>Support</button>
  </div>
  <div className="site-foot-col">
  <strong>Account</strong>
@@ -332,6 +336,86 @@ function News({ go }: { go: (r: SiteRoute) => void }) {
  ))}
  </div>
  <button className="btn btn-primary" onClick={() => go('signup')}>Try it free <ArrowRight size={16} /></button>
+ </section>
+ );
+}
+
+/* ---------------- Support ---------------- */
+
+function Support() {
+ const [kind, setKind] = useState<'feedback' | 'review' | 'problem'>('feedback');
+ const [name, setName] = useState('');
+ const [email, setEmail] = useState('');
+ const [rating, setRating] = useState(0);
+ const [message, setMessage] = useState('');
+ const [busy, setBusy] = useState(false);
+ const [done, setDone] = useState(false);
+ const [error, setError] = useState('');
+
+ const send = async (e: FormEvent) => {
+ e.preventDefault();
+ if (busy) return;
+ setBusy(true);
+ setError('');
+ try {
+ await submitSupport({ kind, message, name, email, rating });
+ setDone(true);
+ setMessage('');
+ setRating(0);
+ } catch (err) {
+ setError(err instanceof CloudError ? err.message : 'The message could not be sent. Try again.');
+ } finally {
+ setBusy(false);
+ }
+ };
+
+ return (
+ <section className="site-text center">
+ <p className="eyebrow">Support</p>
+ <h1>Tell us how it is going</h1>
+ <p className="sub">
+ Send feedback, a review, or tell us about a problem. The admin reads every message. You do not need an account.
+ </p>
+ <form className="support-form" onSubmit={send}>
+ <div className="support-row">
+ <label>
+ What is this about?
+ <select value={kind} onChange={(e) => setKind(e.target.value as 'feedback' | 'review' | 'problem')}>
+ <option value="feedback">Feedback</option>
+ <option value="review">Review</option>
+ <option value="problem">A problem</option>
+ </select>
+ </label>
+ <label>
+ Your name (optional)
+ <input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="For example: Ada" />
+ </label>
+ </div>
+ <label>
+ Email (optional, if you want a reply)
+ <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={120} placeholder="you@example.com" />
+ </label>
+ <label>
+ Rating
+ <span className="stars" role="group" aria-label="Rating from 1 to 5 stars">
+ {[1, 2, 3, 4, 5].map((n) => (
+ <button key={n} type="button" className={n <= rating ? 'on' : ''} onClick={() => setRating(n === rating ? 0 : n)} aria-label={`${n} star${n === 1 ? '' : 's'}`}>
+ <Star size={22} fill="currentColor" />
+ </button>
+ ))}
+ </span>
+ </label>
+ <label>
+ Your message
+ <textarea rows={6} value={message} onChange={(e) => setMessage(e.target.value)} maxLength={2000} required placeholder="What do you like? What should we change?" />
+ </label>
+ {error && <p className="error-text">{error}</p>}
+ {done && <p className="support-ok">Thank you. Your message is with the admin.</p>}
+ <button type="submit" className="btn btn-primary btn-lg" disabled={busy || message.trim().length < 2}>
+ {busy ? 'Sending…' : 'Send message'}
+ </button>
+ </form>
+ <p className="sub">Need help right now? Open the FAQ, or sign in and ask the AI agent in chat.</p>
  </section>
  );
 }
@@ -632,6 +716,7 @@ export function Site({ route, go }: { route: SiteRoute; go: (r: SiteRoute) => vo
  {route === 'trial' && <Trial go={go} />}
  {route === 'faq' && <Faq go={go} />}
  {route === 'news' && <News go={go} />}
+ {route === 'support' && <Support />}
  </SiteShell>
  );
 }

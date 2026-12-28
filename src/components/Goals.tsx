@@ -24,7 +24,7 @@ const FILTERS: { id: Filter; label: string }[] = [
 ];
 
 export function Goals() {
- const { state, isPro, addGoal, updateGoal, reorderGoals, archiveGoal, removeGoal, toggleCheckin, toggleMilestone, addMilestone, removeMilestone, renameMilestone, moveMilestone, autoMilestones, notify } = useStore();
+ const { state, isPro, addGoal, updateGoal, reorderGoals, archiveGoal, removeGoal, mergeGoals, toggleCheckin, toggleMilestone, addMilestone, removeMilestone, renameMilestone, moveMilestone, autoMilestones, notify } = useStore();
  const [boards, setBoards] = useState<SharedBoard[]>([]);
  const [filter, setFilter] = useState<Filter>('all');
  const [modal, setModal] = useState<{ open: boolean; goal?: Goal }>({ open: false });
@@ -247,9 +247,12 @@ export function Goals() {
                 </button>
               </>
             )}
-            {g.archived && (
-              <>
-                <button
+             {g.archived && (
+ <>
+ <button className="icon-btn" title="Edit goal" onClick={() => setModal({ open: true, goal: g })}>
+ <Pencil size={15} />
+ </button>
+ <button
                   className="icon-btn"
                   title="Restore goal"
                   onClick={() => {
@@ -622,7 +625,24 @@ export function Goals() {
         </section>
       )}
 
-      {modal.open && <GoalModal goal={modal.goal} onClose={() => setModal({ open: false })} onSave={handleSave} />}
+      {modal.open && (
+ <GoalModal
+ goal={modal.goal}
+ onClose={() => setModal({ open: false })}
+ onSave={handleSave}
+ otherGoals={goals.filter((g) => g.id !== modal.goal?.id)}
+ onMerge={(keepId, removeId) => {
+ const keep = goals.find((g) => g.id === keepId);
+ const gone = goals.find((g) => g.id === removeId);
+ if (!mergeGoals(keepId, removeId)) {
+ notify('The goals could not be merged.');
+ return;
+ }
+ setModal({ open: false });
+ notify(`Merged "${gone?.title || 'the goal'}" into "${keep?.title || 'the goal'}".`);
+ }}
+ />
+ )}
     </div>
   );
 }
