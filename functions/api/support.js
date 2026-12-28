@@ -4,6 +4,13 @@ const NO_KV = 'Cloudflare storage is not set up yet. Bind the REMINDER_KV namesp
 const INDEX_KEY = 'fb:index';
 const KEY_PREFIX = 'fb:';
 
+// A short label for a text, so we can spot the same message sent twice.
+async function fingerprint(text) {
+ const bytes = new TextEncoder().encode(text);
+ const digest = await crypto.subtle.digest('SHA-256', bytes);
+ return [...new Uint8Array(digest)].slice(0, 8).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 async function requireAdmin(request, env) {
   const email = await getSessionEmail(request, env);
   if (!email) return { error: 'You must be signed in.' };
@@ -97,19 +104,45 @@ export async function onRequestPost(context) {
     });
   }
 
+  // Guard 1: a hidden field that people never fill. Bots do. Accept it as if it worked,
+  // but do not store it, so a bot learns nothing.
+  const trap = String(body?.company || '').trim();
+  if (trap) return json({ ok: true, id: '' });
+
   const kind = ['feedback', 'review', 'problem'].includes(body?.kind) ? body.kind : 'feedback';
   const name = String(body?.name || '').trim().slice(0, 60);
   const email = String(body?.email || '').trim().toLowerCase().slice(0, 120);
   const rating = Math.max(0, Math.min(5, Math.round(Number(body?.rating) || 0)));
   const message = String(body?.message || '').trim().slice(0, 2000);
-  if (message.length < 2) return json({ error: 'Type your message first.' }, 400);
+  // Guard 2: one short line of junk is not a message. Real feedback is longer.
+  if (message.length < 15) return json({ error: 'Write a little more, so we can help. Ten words is enough.' }, 400);
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: 'Check the email address.' }, 400);
+
+  // Guard 3: the same text from the same device within one hour is a repeat, not new feedback.
+  const textKey = 'fbdup:' + await fingerprint(message.toLowerCase().replace(/\s+/g, ' ')) + ':' + clientIp(request);
+  try {
+  const seen = await env.REMINDER_KV.get(textKey);
+  if (seen) return json({ error: 'You already sent this message. The admin has it.' }, 409);
+  } catch {
+  /* if storage does not answer, still take the message */
+  }
+
+  // Guard 4: a cap on all messages for the whole day, from every device. This is the last
+  // line if many devices send junk at once.
+  const day = new Date().toISOString().slice(0, 10);
+  const total = await rateLimit(env, 'support-day:' + day, 300, 86400);
+  if (!total.ok) return json({ error: 'We have many messages today. Please email us instead.' }, 429);
 
   const id = `${Date.now().toString(36)}-${randomHex(3)}`;
   const item = { id, kind, name, email, rating, message, read: false, at: Date.now() };
-  try {
-    await env.REMINDER_KV.put(KEY_PREFIX + id, JSON.stringify(item));
-    let ids = [];
+   try {
+ await env.REMINDER_KV.put(KEY_PREFIX + id, JSON.stringify(item));
+ try {
+ await env.REMINDER_KV.put(textKey, id, { expirationTtl: 3600 });
+ } catch {
+ /* best effort */
+ }
+ let ids = [];
     try {
       const raw = await env.REMINDER_KV.get(INDEX_KEY);
       const parsed = raw ? JSON.parse(raw) : [];

@@ -513,6 +513,8 @@ export async function submitSupport(input: {
  name?: string;
  email?: string;
  rating?: number;
+ /** Bot trap. Always send an empty string. */
+ company?: string;
 }): Promise<void> {
  await call('POST', '/support', input);
 }

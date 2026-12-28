@@ -351,6 +351,8 @@ function Support() {
  const [busy, setBusy] = useState(false);
  const [done, setDone] = useState(false);
  const [error, setError] = useState('');
+ // A field people cannot see. It only exists to catch bots.
+ const [trap, setTrap] = useState('');
 
  const send = async (e: FormEvent) => {
  e.preventDefault();
@@ -358,7 +360,7 @@ function Support() {
  setBusy(true);
  setError('');
  try {
- await submitSupport({ kind, message, name, email, rating });
+ await submitSupport({ kind, message, name, email, rating, company: trap });
  setDone(true);
  setMessage('');
  setRating(0);
@@ -377,6 +379,12 @@ function Support() {
  Send feedback, a review, or tell us about a problem. The admin reads every message. You do not need an account.
  </p>
  <form className="support-form" onSubmit={send}>
+ <div className="sr-only" aria-hidden="true">
+ <label>
+ Company
+ <input tabIndex={-1} autoComplete="off" value={trap} onChange={(e) => setTrap(e.target.value)} />
+ </label>
+ </div>
  <div className="support-row">
  <label>
  What is this about?
@@ -409,9 +417,12 @@ function Support() {
  Your message
  <textarea rows={6} value={message} onChange={(e) => setMessage(e.target.value)} maxLength={2000} required placeholder="What do you like? What should we change?" />
  </label>
+ {message.trim().length > 0 && message.trim().length < 15 && (
+ <p className="hint-line">Write a little more. Ten words is enough.</p>
+ )}
  {error && <p className="error-text">{error}</p>}
  {done && <p className="support-ok">Thank you. Your message is with the admin.</p>}
- <button type="submit" className="btn btn-primary btn-lg" disabled={busy || message.trim().length < 2}>
+ <button type="submit" className="btn btn-primary btn-lg" disabled={busy || message.trim().length < 15}>
  {busy ? 'Sending…' : 'Send message'}
  </button>
  </form>
