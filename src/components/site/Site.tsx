@@ -141,15 +141,12 @@ function Home({ go }: { go: (r: SiteRoute) => void }) {
  </div>
          <div className="hero-shot">
           <div className="hero-video">
-            <video
-              src="/hero-demo.mp4"
-              poster="/hero-demo.jpg"
-              autoPlay
-              muted
-              loop
-              playsInline
-              preload="metadata"
-              aria-label="AI Reminder demo: stop forgetting your goals, start achieving them now"
+            <iframe
+              src="https://www.youtube.com/embed/RCKdwZT5YiY?autoplay=1&mute=1&loop=1&playlist=RCKdwZT5YiY&rel=0&playsinline=1"
+              title="AI Reminder demo: stop forgetting your goals, start achieving them now"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              referrerPolicy="strict-origin-when-cross-origin"
+              allowFullScreen
             />
           </div>
         </div>
