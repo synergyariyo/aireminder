@@ -1,17 +1,20 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Mic, MicOff, Send, Square, VolumeX } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { Mic, MicOff, GripHorizontal, Send, Square, VolumeX } from 'lucide-react';
 import { useStore } from '../store';
 import { AILogo } from './Logo';
 import { RichText } from './RichText';
 import { createRecognizer, isAiVoiceActive, isEchoOfAiSpeech, isSpeaking, onSpeakingChange, stopSpeaking, type Recognizer } from '../lib/speech';
 import { autoCorrectText } from '../lib/autocorrect';
 
-const SUGGESTIONS = ['What are my goals?', 'Start my day', 'How am I doing?'];
+const PANEL_W = 380;
+const PANEL_H = 560;
 
 /**
- * Live mode uses the same layout as the Chat page. The only differences:
- * the microphone is always listening, and tapping the logo in the head
- * stops the AI voice straight away.
+ * Live mode is a floating panel with the same layout as Chat.
+ * The user can drag it anywhere on screen and keep browsing other pages.
+ * A silent keep-alive tone plus Media Session make the tab behave like a
+ * background audio service, so live mode keeps running when the user
+ * switches to another app.
  */
 export function LiveOverlay() {
  const { state, isBusy, sendMessage, setLive } = useStore();
@@ -24,6 +27,14 @@ export function LiveOverlay() {
  const msgs = state.messages;
  const endRef = useRef<HTMLDivElement | null>(null);
  const lastMsg = msgs[msgs.length - 1];
+ const panelRef = useRef<HTMLDivElement | null>(null);
+
+ // Panel position in memory. Not stored anywhere, so it resets on reload.
+ const [pos, setPos] = useState(() => ({
+ x: Math.max(8, window.innerWidth - PANEL_W - 16),
+ y: Math.max(8, window.innerHeight - PANEL_H - 88),
+ }));
+ const drag = useRef<{ dx: number; dy: number; id: number } | null>(null);
 
  const autoRef = useRef(state.settings.autoCorrect);
  autoRef.current = state.settings.autoCorrect;
@@ -90,11 +101,39 @@ export function LiveOverlay() {
  return () => window.clearTimeout(timer);
  }, [speaking, supported]);
 
- // Phones mute the microphone in the background. Start again when the user returns.
+ // Background audio service: play a silent looping tone and register a Media Session.
+ // This tells the phone and desktop that this tab plays audio, so the system
+ // keeps the tab alive when the user switches to another app. The microphone
+ // still needs the mic permission the browser gives; the voice keeps playing.
  useEffect(() => {
- if (!supported) return;
+ let ctx: AudioContext | null = null;
+ let osc: OscillatorNode | null = null;
+ try {
+ ctx = new AudioContext();
+ osc = ctx.createOscillator();
+ const gain = ctx.createGain();
+ gain.gain.value = 0.0001; // silent
+ osc.connect(gain);
+ gain.connect(ctx.destination);
+ osc.start();
+ void ctx.resume().catch(() => undefined);
+ } catch {
+ ctx = null;
+ }
+ if ('mediaSession' in navigator) {
+ try {
+ navigator.mediaSession.metadata = new MediaMetadata({
+ title: 'Live mode',
+ artist: 'AI Reminder',
+ });
+ navigator.mediaSession.playbackState = 'playing';
+ } catch {
+ /* Media Session is optional. */
+ }
+ }
  const wake = () => {
  if (document.visibilityState !== 'visible') return;
+ void ctx?.resume().catch(() => undefined);
  setError(null);
  recRef.current?.start();
  };
@@ -103,12 +142,45 @@ export function LiveOverlay() {
  return () => {
  document.removeEventListener('visibilitychange', wake);
  window.removeEventListener('focus', wake);
+ try {
+ osc?.stop();
+ } catch {
+ /* already stopped */
+ }
+ void ctx?.close().catch(() => undefined);
+ if ('mediaSession' in navigator) {
+ try {
+ navigator.mediaSession.playbackState = 'none';
+ navigator.mediaSession.metadata = null;
+ } catch {
+ /* optional */
+ }
+ }
  };
- }, [supported]);
+ }, []);
 
  useEffect(() => {
  endRef.current?.scrollIntoView({ block: 'end' });
  }, [msgs, isBusy]);
+
+ // Drag the panel by its head. Pointer capture keeps the drag smooth.
+ const onDragStart = (e: ReactPointerEvent<HTMLElement>) => {
+ const el = panelRef.current;
+ if (!el) return;
+ const rect = el.getBoundingClientRect();
+ drag.current = { dx: e.clientX - rect.left, dy: e.clientY - rect.top, id: e.pointerId };
+ el.setPointerCapture(e.pointerId);
+ };
+ const onDragMove = (e: ReactPointerEvent<HTMLElement>) => {
+ const d = drag.current;
+ if (!d || d.id !== e.pointerId) return;
+ const x = Math.min(Math.max(4, e.clientX - d.dx), window.innerWidth - 60);
+ const y = Math.min(Math.max(4, e.clientY - d.dy), window.innerHeight - 48);
+ setPos({ x, y });
+ };
+ const onDragEnd = (e: ReactPointerEvent<HTMLElement>) => {
+ if (drag.current?.id === e.pointerId) drag.current = null;
+ };
 
  // Tap the logo: stop the AI voice at once. Listening comes back when the voice stops.
  const toggleVoice = () => {
@@ -130,45 +202,47 @@ export function LiveOverlay() {
  };
 
  return (
- <div className="page chat-page live-page">
- <div className="page-head chat-head">
- <div>
- <p className="eyebrow">Live mode</p>
- <h1>
- <button className="live-logo-btn" onClick={toggleVoice} title={speaking ? 'Tap to stop the voice' : 'Tap to listen'} aria-label={speaking ? 'Stop the voice' : 'Listen'}>
- <AILogo size={34} />
- </button>
- Live with Reminder
- </h1>
- <p className="sub">{status} · {supported ? 'The microphone is on while live mode is open.' : 'Type below to talk with Reminder.'}</p>
- </div>
- <div className="head-actions">
+ <div
+ ref={panelRef}
+ className="live-dock"
+ style={{ left: pos.x, top: pos.y, width: 'min(380px, calc(100vw - 16px))', height: 'min(560px, calc(100vh - 96px))' }}
+ >
+ <div
+ className="live-dock-head"
+ onPointerDown={onDragStart}
+ onPointerMove={onDragMove}
+ onPointerUp={onDragEnd}
+ onPointerCancel={onDragEnd}
+ >
+ <GripHorizontal size={18} className="live-dock-grip" aria-hidden />
+ <p className="live-dock-eyebrow">Live mode</p>
  <span className={`status-pill ${listening ? 'is-online' : ''}`}>
  <span className="dot" />
  {status}
  </span>
+ <button className="live-logo-btn" onClick={toggleVoice} title={speaking ? 'Tap to stop the voice' : 'Tap to listen'} aria-label={speaking ? 'Stop the voice' : 'Listen'}>
+ <AILogo size={26} />
+ </button>
  {speaking && (
- <button className="btn btn-ghost" onClick={stopSpeaking} title="Stop the voice">
- <VolumeX size={16} /> Stop voice
+ <button className="icon-btn" onClick={stopSpeaking} title="Stop the voice" aria-label="Stop the voice">
+ <VolumeX size={16} />
  </button>
  )}
- <button className="btn btn-ghost" onClick={() => setLive(false)} title="Pause live mode">
- <Square size={14} fill="currentColor" /> Pause live
+ <button className="icon-btn" onClick={() => setLive(false)} title="Pause live mode" aria-label="Pause live mode">
+ <Square size={14} fill="currentColor" />
  </button>
  </div>
- </div>
 
- <div className="card chat-card">
- <div className="chat-scroll">
+ <div className="chat-scroll live-dock-scroll">
  {!msgs.length && (
  <div className="chat-empty">
  <div className="orb-mini orb-logo">
- <AILogo size={52} />
+ <AILogo size={44} />
  </div>
  <h3>Live mode is on. I am listening.</h3>
  <p>Speak now, or tap a suggestion below.</p>
  <div className="chips center">
- {SUGGESTIONS.map((s) => (
+ {['What are my goals?', 'Start my day', 'How am I doing?'].map((s) => (
  <button key={s} className="chip" onClick={() => send(s)}>
  {s}
  </button>
@@ -183,7 +257,7 @@ export function LiveOverlay() {
  <div key={m.id} className={`msg ${m.role}`}>
  {m.role === 'assistant' && (
  <div className="avatar avatar-ai">
- <AILogo size={30} />
+ <AILogo size={26} />
  </div>
  )}
  <div className="bubble">
@@ -197,7 +271,7 @@ export function LiveOverlay() {
  {isBusy && !(lastMsg?.role === 'assistant' && lastMsg.content) && (
  <div className="msg assistant">
  <div className="avatar avatar-ai">
- <AILogo size={30} />
+ <AILogo size={26} />
  </div>
  <div className="bubble typing">
  <span />
@@ -241,7 +315,6 @@ export function LiveOverlay() {
  <Send size={18} />
  </button>
  </form>
- </div>
  </div>
  );
 }

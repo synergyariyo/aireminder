@@ -159,11 +159,7 @@ export default function App() {
         </div>
         )}
 
-        <main className={`content${live ? ' live-content' : ''}`}>
- {live ? (
- <LiveOverlay />
- ) : (
- <>
+        <main className="content">
  {tab === 'dashboard' && <Dashboard onOpenChat={() => setTab('chat')} />}
  {tab === 'goals' && <Goals />}
  {tab === 'history' && <HistoryPage />}
@@ -172,10 +168,11 @@ export default function App() {
  {tab === 'docs' && <Documents />}
  {tab === 'settings' && <SettingsPage onBack={() => setTab('dashboard')} />}
  {tab === 'admin' && user.role === 'admin' && <AdminPage onBack={() => setTab('dashboard')} />}
- </>
- )}
  </main>
-      </div>
+ </div>
+
+ {/* Live mode floats above the page. The user can keep browsing while it runs. */}
+ {live && <LiveOverlay />}
 
       <button
         className={`fab-live ${live ? 'is-on' : ''}`}

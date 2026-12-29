@@ -129,3 +129,10 @@ When email sending is off or fails, the forgot-password request still goes to th
 
 - Push to GitHub `main`. GitHub auto-deploys to Cloudflare Pages (app) and the Worker (cron + push). No manual `wrangler` deploy.
 - Live URL: `https://aireminder.synergysolutionsagency.workers.dev`
+
+### Live mode update (December 2026, second pass)
+
+- Live mode is now a floating panel. Drag it by its head to move it anywhere on screen.
+- Live mode no longer takes over the screen. It stays open while you browse Goals, Chat, Settings and other pages.
+- Live mode works like a background audio service: a silent keep-alive tone and a Media Session keep the tab alive when you switch to another app. The AI voice keeps playing. Phones may still pause the microphone in the background; listening restarts when you come back.
+- Pause with the square button in the panel head, or with the Live button in the menu.
