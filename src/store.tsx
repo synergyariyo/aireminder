@@ -135,6 +135,8 @@ interface StoreValue {
  signIn: (email: string, password: string) => Promise<void>;
  signUp: (email: string, password: string, name: string) => Promise<void>;
  signOut: () => Promise<void>;
+ /** Apply a fresh account (for example after a promo code upgrade). No reload needed. */
+ refreshUser: (u: AccountUser) => void;
  isBusy: boolean;
   popup: Popup | null;
   celebration: Celebration | null;
@@ -1464,7 +1466,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setState(next);
   }, []);
 
-   const plan: Plan = user?.plan === 'pro' ? 'pro' : 'free';
+   const refreshUser = useCallback(
+ (u: AccountUser) => {
+ setUser(u);
+ const nextPlan: Plan = u.plan === 'pro' ? 'pro' : 'free';
+ if (nextPlan !== stateRef.current.settings.plan) {
+ apply((s) => ({ ...s, settings: { ...s.settings, plan: nextPlan } }));
+ }
+ },
+ [apply]
+ );
+
+ const plan: Plan = user?.plan === 'pro' ? 'pro' : 'free';
    const value: StoreValue = {
  state,
  user,
@@ -1476,6 +1489,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
  signIn,
  signUp,
  signOut,
+ refreshUser,
  isBusy,
     popup,
     celebration,

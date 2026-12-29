@@ -90,7 +90,7 @@ const TIMEZONES: { value: string; label: string }[] = [
 ];
 
 export function SettingsPage({ onBack }: { onBack: () => void }) {
- const { state, user, isPro, updateSettings, importData, resetAll, restoreBackup, notify, signOut } = useStore();
+ const { state, user, isPro, updateSettings, importData, resetAll, restoreBackup, notify, signOut, refreshUser } = useStore();
  const s = state.settings;
  const rewardInfo = rewardStats(state.checkins, state.rewards, new Date());
  const themeLock = (id: string): string => {
@@ -255,10 +255,11 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  }
  setRedeeming(true);
  try {
- await redeemPromo(code);
+ const updated = await redeemPromo(code);
  setPromoCode('');
+ // The response has the fresh account. Show the upgrade at once, no reload needed.
+ if (updated) refreshUser(updated);
  notify('Code accepted. Your account is now Premium (Pro).');
- window.location.reload();
  } catch (e) {
  notify(e instanceof Error ? e.message : 'That promo code could not be used.');
  } finally {
