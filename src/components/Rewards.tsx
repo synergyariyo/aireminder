@@ -3,6 +3,10 @@ import { useStore } from '../store';
 import { PERKS, RANKS, THEME_RANKS, rewardStats, weeklyProgress } from '../lib/rewards';
 import { THEME_PRESETS } from '../lib/themes';
 
+/** The 30-day streak cash reward: claim it on WhatsApp with a screenshot of the account. */
+const STREAK_CASH_DAYS = 30;
+const WHATSAPP_NUMBER = '2349039464500';
+
 export function RewardsPage() {
   const { state, claimWeeklyBonus, claimPerk } = useStore();
   const now = new Date();
@@ -74,7 +78,52 @@ export function RewardsPage() {
       </div>
 
       <div className="rewards-grid">
-        <section className="card">
+ <section className={`card ${stats.currentStreak >= STREAK_CASH_DAYS ? 'streak-cash is-ready' : ''}`}>
+ <div className="card-head">
+ <div>
+ <h3>30-day streak: ₦500 cash reward</h3>
+ <p className="muted">Keep a daily streak for 30 days and claim ₦500 (or your local currency value)</p>
+ </div>
+ <span className="card-badge">
+ <Coins size={14} /> ₦500
+ </span>
+ </div>
+ <div className="prog">
+ <div className="prog-top">
+ <span className="small muted">
+ {stats.currentStreak >= STREAK_CASH_DAYS
+ ? 'Streak reached 30 days. Claim your reward on WhatsApp!'
+ : `${stats.currentStreak} of ${STREAK_CASH_DAYS} days. Check in every day to keep the streak alive.`}
+ </span>
+ <strong className="small">{Math.min(100, Math.round((stats.currentStreak / STREAK_CASH_DAYS) * 100))}%</strong>
+ </div>
+ <div className="bar">
+ <div
+ className="bar-fill"
+ style={{
+ width: `${Math.min(100, (stats.currentStreak / STREAK_CASH_DAYS) * 100)}%`,
+ background: 'linear-gradient(90deg, #f59e0b, #f97316)',
+ }}
+ />
+ </div>
+ </div>
+ {stats.currentStreak >= STREAK_CASH_DAYS ? (
+ <a
+ className="btn btn-primary btn-block"
+ href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
+ `Hi! I reached a ${STREAK_CASH_DAYS}-day streak on AI Reminder and I would like to claim the ₦500 reward. My account email is ${state.settings.name ? state.settings.name.trim() : ''} — I am attaching a screenshot of my account as proof. Thank you!`
+ )}`}
+ target="_blank"
+ rel="noopener noreferrer"
+ >
+ <Gift size={16} /> Claim ₦500 on WhatsApp
+ </a>
+ ) : (
+ <p className="reward-note">Reach {STREAK_CASH_DAYS} days in a row to unlock the ₦500 WhatsApp claim.</p>
+ )}
+ </section>
+
+ <section className="card">
           <div className="card-head">
             <div>
               <h3>Streak badges</h3>

@@ -76,9 +76,9 @@ export function GoalModal({ goal, onClose, onSave, otherGoals = [], onMerge }: P
         </label>
 
         <div className="field">
-          <span>How often?</span>
-          <div className="seg">
-            {CADENCES.map((c) => (
+ <span>How often?</span>
+ <div className="seg seg-stack">
+ {CADENCES.map((c) => (
               <button type="button" key={c} className={cadence === c ? 'active' : ''} onClick={() => setCadence(c)}>
                 {CADENCE_LABEL[c]}
               </button>

@@ -44,7 +44,6 @@ export interface Perk {
 
 export const PERKS: Perk[] = [
   { id: 'premium-1', title: '1 free premium day', detail: 'One day of Reminder Pro.', cost: 5, prefix: 'PREM1' },
-  { id: 'premium-3', title: '3 free premium days', detail: 'Three days of Reminder Pro.', cost: 12, prefix: 'PREM3' },
   { id: 'partner-10', title: '10% partner discount', detail: 'Save 10% at our partner shops.', cost: 8, prefix: 'PARTNER10' },
   { id: 'gift-journal', title: 'Partner gift pack', detail: 'A small gift from our partner.', cost: 20, prefix: 'GIFT' },
 ];

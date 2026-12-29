@@ -381,6 +381,47 @@ async function authPost(context) {
  return startSession(env, user.email, { ok: true, user: publicUser(user) });
  }
 
+ // The signed-in user redeems a single-use promo code. The code turns the account into Pro
+ // and is deleted straight away, so it can never be used again.
+ if (mode === 'redeem') {
+ const sessionEmail = await getSessionEmail(request, env);
+ if (!sessionEmail) return json({ error: 'Sign in first.' }, 401);
+ const limit = await rateLimit(env, 'redeem:' + sessionEmail, 20, 3600);
+ if (!limit.ok) {
+ const t = tooMany(limit.retryAfter);
+ return json({ error: t.error }, t.status);
+ }
+ const raw = String(body?.code || '').trim().toUpperCase().replace(/\s+/g, '');
+ if (raw.length < 4 || raw.length > 64) return json({ error: 'Add the promo code.' }, 400);
+ const user = await getUserByEmail(env, sessionEmail);
+ if (!user) return json({ error: 'Sign in first.' }, 401);
+ const hash = await hashText(raw);
+ let rec = null;
+ try {
+ const kv = await env.REMINDER_KV.get('promo:' + hash);
+ rec = kv ? JSON.parse(kv) : null;
+ } catch {
+ rec = null;
+ }
+ if (!rec || typeof rec !== 'object') {
+ return json({ error: 'That promo code is not valid.' }, 404);
+ }
+ // Single use: delete the code first, then upgrade the account.
+ try {
+ await env.REMINDER_KV.delete('promo:' + hash);
+ } catch {
+ return json({ error: 'Storage did not save. Please try again in a minute.' }, 500);
+ }
+ user.plan = 'pro';
+ user.promoAt = Date.now();
+ try {
+ await env.REMINDER_KV.put('user:' + user.email, JSON.stringify(user));
+ } catch {
+ return json({ error: 'Storage did not save. Please try again in a minute.' }, 500);
+ }
+ return json({ ok: true, user: publicUser(user) });
+ }
+
  // The signed-in user makes one-time backup codes for signing in.
  if (mode === 'backup-codes') {
  const sessionEmail = await getSessionEmail(request, env);

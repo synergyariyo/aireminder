@@ -99,7 +99,9 @@ export interface Settings {
   /** Your own app background picture as a small image data URL. Empty means none. */
   appBg: string;
   /** Your own chat background picture as a small image data URL. Empty means none. */
-  chatBg: string;
+ chatBg: string;
+ /** True once the onboarding tour has been seen. Saved in Cloudflare. */
+ onboardingTour: boolean;
 }
 
 export interface RewardClaim {

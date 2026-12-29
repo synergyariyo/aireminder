@@ -318,6 +318,20 @@ export async function onRequestPost(context) {
  return json({ ok: true, code, expiresAt });
  }
 
+ // action === 'promo': make a single-use promo code that upgrades any account to Pro
+ if (action === 'promo') {
+ const count = Math.min(20, Math.max(1, Number(body?.count) || 1));
+ const codes = [];
+ for (let i = 0; i < count; i++) {
+ const code = 'PROMO-' + randomHex(3).toUpperCase();
+ await env.REMINDER_KV.put('promo:' + (await hashText(code)), JSON.stringify({ createdAt: Date.now() }), {
+ expirationTtl: 365 * 24 * 3600,
+ });
+ codes.push(code);
+ }
+ return json({ ok: true, codes });
+ }
+
  // action === 'loginCode': make a one-time login code (no password needed)
  if (action === 'loginCode') {
  if (!target) return json({ error: 'Add the user email.' }, 400);

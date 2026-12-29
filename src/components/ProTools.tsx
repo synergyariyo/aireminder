@@ -1,15 +1,17 @@
-import { useState } from 'react';
-import { Flame, Lock, Minus, Sparkles, TrendingDown, TrendingUp } from 'lucide-react';
+import { Flame, Lock, MessageCircle, Minus, Sparkles, TrendingDown, TrendingUp } from 'lucide-react';
 import { useStore } from '../store';
 import { monthlyReport, streakHeatmap } from '../lib/analytics';
 import { answerStreaks } from '../lib/history';
 import { PRO_UPGRADE_HINT } from '../lib/plan';
 
+interface Props {
+ /** Opens the Chat page, where the AI coaching conversation happens. */
+ onOpenChat: () => void;
+}
+
 /** Pro tools on the dashboard: AI coaching and advanced analytics. Free users see a lock card. */
-export function ProTools() {
-  const { state, isPro, askCoach, notify } = useStore();
-  const [coach, setCoach] = useState('');
-  const [busy, setBusy] = useState(false);
+export function ProTools({ onOpenChat }: Props) {
+ const { state, isPro } = useStore();
 
   const now = new Date();
   const months = monthlyReport(state.checkins, now, 6);
@@ -33,18 +35,6 @@ export function ProTools() {
     );
   }
 
-  const runCoach = async () => {
-    setBusy(true);
-    try {
-      const text = await askCoach();
-      if (!text) return;
-      setCoach(text);
-      notify('Your coach answered.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const last = months[months.length - 1];
   const prev = months[months.length - 2];
   const diff = last && prev ? last.checkins - prev.checkins : 0;
@@ -62,12 +52,11 @@ export function ProTools() {
           </span>
         </div>
         <p className="muted small coach-intro">
-          Ask your coach for a short note on your progress. Live mode check-ins also come sooner on Pro.
-        </p>
-        <button className="btn btn-primary" onClick={() => void runCoach()} disabled={busy}>
-          <Sparkles size={16} /> {busy ? 'Thinking…' : 'Coach me now'}
-        </button>
-        {coach && <p className="coach-msg">{coach}</p>}
+ Ask your coach for a short note on your progress. The coach talks with you in Chat. Live mode check-ins also come sooner on Pro.
+ </p>
+ <button className="btn btn-primary" onClick={onOpenChat}>
+ <MessageCircle size={16} /> Coach me now
+ </button>
       </section>
 
       <section className="card">

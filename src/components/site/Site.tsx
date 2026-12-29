@@ -366,7 +366,12 @@ function Faq({ go }: { go: (r: SiteRoute) => void }) {
 /* ---------------- News ---------------- */
 
 function News({ go }: { go: (r: SiteRoute) => void }) {
- const items: { date: string; title: string; text: string }[] = [
+ const items: { date: string; title: string; text: string; isNew?: boolean }[] = [
+ { date: 'December 2026', title: '30-day streak: ₦500 cash reward', isNew: true, text: 'Reach 30 days in a row and claim ₦500 on WhatsApp. One tap opens WhatsApp with a message ready, and you attach a screenshot of your account as proof.' },
+ { date: 'December 2026', title: 'Promo codes upgrade you to Premium', isNew: true, text: 'Have a promo code? Open Settings on your free account, type the code, and your account upgrades to Premium at once. Each code works once.' },
+ { date: 'December 2026', title: 'Live mode now looks like Chat', isNew: true, text: 'Live mode uses the same clean layout as the Chat page. Tap the logo to stop the voice, and speak to be answered.' },
+ { date: 'December 2026', title: 'Guided tour for new members', isNew: true, text: 'New sign-ups get a short pop-up tour of the main screens. It shows once and can be skipped any time.' },
+ { date: 'December 2026', title: 'Family sharing permissions', isNew: true, text: 'Family admins set what each member may do on shared goals: view, add goals, or mark done. Members you do not want can be removed.' },
  { date: 'December 2026', title: 'Seven ways back into your account', text: 'Backup codes, a recovery question, admin login codes and admin-set temp passwords join password and email reset. Locked out on one device? Get back in from any device.' },
  { date: 'December 2026', title: 'Faster AI replies', text: 'Replies now stream word by word. The first words arrive in about a second, so chat and Live mode feel instant.' },
  { date: 'December 2026', title: 'Live mode listens to you', text: 'When you speak, the AI pauses and listens. You no longer wait for it to finish a sentence you do not need.' },
@@ -379,8 +384,11 @@ function News({ go }: { go: (r: SiteRoute) => void }) {
  <h1>What is new</h1>
  <div className="news-list">
  {items.map((n) => (
- <article className="news-item" key={n.title}>
- <span className="news-date">{n.date}</span>
+ <article className={`news-item ${n.isNew ? 'is-new' : ''}`} key={n.title}>
+ <span className="news-date">
+ {n.date}
+ {n.isNew && <span className="news-badge">New</span>}
+ </span>
  <h3>{n.title}</h3>
  <p>{n.text}</p>
  </article>

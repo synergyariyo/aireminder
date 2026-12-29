@@ -16,6 +16,7 @@ import { RichText } from './components/RichText';
 import { AuthPage, Site } from './components/site/Site';
 import { AdminPage } from './components/site/Admin';
 import { AILogo } from './components/Logo';
+import { OnboardingTour } from './components/OnboardingTour';
 
 function Welcome({ onDone }: { onDone: (name: string) => void }) {
   const [name, setName] = useState('');
@@ -113,11 +114,21 @@ export default function App() {
         <div className="menu-back" onClick={() => setMenuOpen(false)} />
         <div className="menu-panel">
         <div className="menu-head">
+        <button
+        className="menu-id"
+        onClick={() => {
+        setTab('settings');
+        setMenuOpen(false);
+        }}
+        title="Open Settings"
+        aria-label="Open Settings"
+        >
         <AILogo size={38} className="menu-avatar" />
         <div>
         <strong>{state.settings.name.trim() || 'Friend'}</strong>
         <span>Personal workspace</span>
         </div>
+        </button>
         <button className="icon-btn" onClick={() => setMenuOpen(false)} aria-label="Close menu">
         <X size={17} />
         </button>
@@ -148,16 +159,22 @@ export default function App() {
         </div>
         )}
 
-        <main className="content">
-          {tab === 'dashboard' && <Dashboard onOpenChat={() => setTab('chat')} />}
-          {tab === 'goals' && <Goals />}
-          {tab === 'history' && <HistoryPage />}
-          {tab === 'rewards' && <RewardsPage />}
-          {tab === 'chat' && <Chat />}
-          {tab === 'docs' && <Documents />}
-          {tab === 'settings' && <SettingsPage onBack={() => setTab('dashboard')} />}
-          {tab === 'admin' && user.role === 'admin' && <AdminPage onBack={() => setTab('dashboard')} />}
-        </main>
+        <main className={`content${live ? ' live-content' : ''}`}>
+ {live ? (
+ <LiveOverlay />
+ ) : (
+ <>
+ {tab === 'dashboard' && <Dashboard onOpenChat={() => setTab('chat')} />}
+ {tab === 'goals' && <Goals />}
+ {tab === 'history' && <HistoryPage />}
+ {tab === 'rewards' && <RewardsPage />}
+ {tab === 'chat' && <Chat />}
+ {tab === 'docs' && <Documents />}
+ {tab === 'settings' && <SettingsPage onBack={() => setTab('dashboard')} />}
+ {tab === 'admin' && user.role === 'admin' && <AdminPage onBack={() => setTab('dashboard')} />}
+ </>
+ )}
+ </main>
       </div>
 
       <button
@@ -169,9 +186,7 @@ export default function App() {
         <span>{live ? 'Live · On' : 'Live'}</span>
       </button>
 
-        {live && <LiveOverlay />}
-
-      <Celebration />
+        <Celebration />
 
       {popup && (
         <div className="popup-card" role="dialog" aria-label="Briefing">
@@ -206,7 +221,14 @@ export default function App() {
 
       {toast && <div className="toast">{toast}</div>}
 
-       {!state.settings.onboarded && !state.goals.length && (
+       {state.settings.onboarded && !state.settings.onboardingTour && !live && (
+ <OnboardingTour
+ onDone={() => updateSettings({ onboardingTour: true })}
+ onGo={(t) => setTab(t)}
+ />
+ )}
+
+ {!state.settings.onboarded && !state.goals.length && (
  <Welcome
           onDone={(name) => {
             updateSettings({ name, onboarded: true });

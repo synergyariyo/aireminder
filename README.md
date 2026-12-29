@@ -82,3 +82,50 @@ When email sending is off or fails, the forgot-password request still goes to th
 - On a phone, a web app cannot float over other apps. Live mode stays as a small widget inside the page, and alerts when you are in another app need notifications (or a native app wrapper). Alerts when the app is fully closed need a push service.
 - The agent reads text from `.txt`, `.md`, `.csv`, `.json` and `.log` files. PDF and Word files are saved by name only.
 - Voice input works best in Chrome, Edge and Safari (iOS 14.5+). It needs microphone permission and a secure page (localhost or https).
+
+## December 2026 update: layout, testing and delivery
+
+### What changed in this release
+
+- **Rewards**: free premium is limited to 1 day (the "3 free premium days" perk is removed).
+- **Promo codes**: on a free account, Settings has a promo code field. One code upgrades the account to Premium once, then the code stops working. Admins make codes in Admin → promo codes.
+- **Identity opens Settings**: on both desktop and phone, clicking your picture, name or "Personal workspace" (in the sidebar or the phone menu) opens Settings.
+- **30-day streak cash reward**: at a 30-day streak the Rewards page shows a ₦500 card. The **Claim ₦500 on WhatsApp** button opens WhatsApp with a ready message that asks for a screenshot of the account as proof. Number: 2349039464500.
+- **Phone menu**: shorter and hugs its links. No white space below the last item (Admin for the admin account, Settings for everyone else). Admin shows only to the admin account.
+- **Live mode**: uses the same layout as the Chat page. The logo is clickable: it stops the AI voice, then listens again.
+- **AI coaching**: "Coach me now" on the dashboard opens the Chat page.
+- **Onboarding tour**: new sign-ups get a pop-up tour of the main screens. It shows once per account; the flag is saved in Cloudflare.
+- **Family sharing permissions**: family admins set view / add goals / mark done per member, and can remove a member.
+- **Goal repeat options**: stacked vertically on all screens. No horizontal scrolling.
+- **News page**: every release gets a short summary on the News page, with a temporary "New" badge.
+
+### Background reliability (how it works now)
+
+- A cron runs **every minute** on the Cloudflare Worker (`worker/wrangler.toml`). It sends reminders and check-ins even when the app is closed.
+- Settings → **Notify me when the app is closed** turns on push. The browser subscription is saved, and the Worker sends web push via the service worker (`public/sw.js`).
+- Offline mode: the app queues changes and syncs them when the internet returns.
+
+### Layout rules to keep
+
+- Live mode and Chat must keep the same layout (`page chat-page`, `chat-card`, `chat-scroll`, `composer`).
+- Recurrence options use `.seg.seg-stack` (vertical). Do not add horizontal scrolling to goal forms.
+- Phone menu panel has no `margin-top: auto`; links must stay compact and fill from the top.
+
+### Testing checklist (run before every release)
+
+1. `npx tsc --noEmit` and `npm run build` must pass.
+2. Phone (Android Chrome and iPhone Safari) and desktop (Chrome):
+   - Sign up → tour appears once; skip works; it does not come back.
+   - Identity click opens Settings on both.
+   - Promo code field: redeem upgrades to Premium; the same code fails a second time.
+   - Streak card at 30 days opens WhatsApp with the ready message.
+   - Phone menu: compact, no white space, Admin hidden for non-admins.
+   - Live mode looks like Chat; tapping the logo stops the voice.
+   - Goal form: all repeat options fit the screen, vertical, no sideways scroll.
+   - Family sharing: set permissions as owner; member sees limited rights.
+   - Close the app → reminder still arrives (cron + push).
+
+### Delivery
+
+- Push to GitHub `main`. GitHub auto-deploys to Cloudflare Pages (app) and the Worker (cron + push). No manual `wrangler` deploy.
+- Live URL: `https://aireminder.synergysolutionsagency.workers.dev`

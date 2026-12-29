@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Bell, Camera, ChevronLeft, Cloud, Download, Image as ImageIcon, KeyRound, Lock, LogOut, Monitor, Moon, Palette, RotateCcw, Sun, Trash2, Upload, User, Users, Volume2, WifiOff } from 'lucide-react';
 import { useStore } from '../store';
-import { changePassword, loadSharing, makeBackupCodes, saveCloudSettings, setRecovery, sharingAction, type ShareCode, type SharedBoard } from '../lib/cloud';
+import { changePassword, loadSharing, makeBackupCodes, redeemPromo, saveCloudSettings, setRecovery, sharingAction, type ShareCode, type SharedBoard } from '../lib/cloud';
 import { PRO_UPGRADE_HINT } from '../lib/plan';
 import { THEME_PRESETS } from '../lib/themes';
 import { RANKS, THEME_RANKS, rewardStats } from '../lib/rewards';
@@ -128,6 +128,8 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  const [newShare, setNewShare] = useState('');
  const [shareBusy, setShareBusy] = useState(false);
  const [restoring, setRestoring] = useState(false);
+ const [promoCode, setPromoCode] = useState('');
+ const [redeeming, setRedeeming] = useState(false);
 
  useEffect(() => {
  const load = () => setVoices(getVoices());
@@ -208,6 +210,30 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  setShareBusy(false);
  };
 
+ // Family admin: change what one member may do (view, create, complete shared goals).
+ const setMemberPerm = async (code: string, member: string, key: 'view' | 'create' | 'complete', value: boolean) => {
+ setShareBusy(true);
+ try {
+ await sharingAction({ action: 'member', code, member, perms: { [key]: value } });
+ await refreshSharing();
+ } catch (e) {
+ notify(e instanceof Error ? e.message : 'The permission could not be changed.');
+ }
+ setShareBusy(false);
+ };
+
+ const removeMember = async (code: string, member: string) => {
+ if (!window.confirm(`Remove ${member} from this code? They stop seeing your goals.`)) return;
+ setShareBusy(true);
+ try {
+ await sharingAction({ action: 'member', code, member, perms: {}, 'remove-member': true });
+ await refreshSharing();
+ } catch (e) {
+ notify(e instanceof Error ? e.message : 'The member could not be removed.');
+ }
+ setShareBusy(false);
+ };
+
  const doRestore = async () => {
  if (!window.confirm('Put back the last backup copy? Your current goals, check-ins, documents and chat will be replaced by that copy.')) return;
  setRestoring(true);
@@ -218,6 +244,26 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  notify(e instanceof Error ? e.message : 'The backup could not be restored.');
  }
  setRestoring(false);
+ };
+
+ // Redeem a single-use promo code. The account upgrades to Pro at once.
+ const doRedeem = async () => {
+ const code = promoCode.trim().toUpperCase();
+ if (!code) {
+ notify('Type the promo code first.');
+ return;
+ }
+ setRedeeming(true);
+ try {
+ await redeemPromo(code);
+ setPromoCode('');
+ notify('Code accepted. Your account is now Premium (Pro).');
+ window.location.reload();
+ } catch (e) {
+ notify(e instanceof Error ? e.message : 'That promo code could not be used.');
+ } finally {
+ setRedeeming(false);
+ }
  };
 
  const saveProfile = () => {
@@ -501,6 +547,27 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  Save
  </button>
  </div>
+
+ {!isPro && (
+ <div className="set-row">
+ <label className="field grow">
+ <span>Promo code</span>
+ <input
+ value={promoCode}
+ onChange={(e) => setPromoCode(e.target.value)}
+ placeholder="PROMO-XXXXXX"
+ maxLength={64}
+ spellCheck={false}
+ autoCapitalize="characters"
+ disabled={redeeming}
+ />
+ <em className="fine">One-time code. It upgrades this account to Premium and stops working after one use.</em>
+ </label>
+ <button className="btn btn-primary" onClick={() => void doRedeem()} disabled={redeeming || !promoCode.trim()}>
+ {redeeming ? 'Checking…' : 'Upgrade to Premium'}
+ </button>
+ </div>
+ )}
  </section>
  )}
 
@@ -549,7 +616,8 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  {mine.length > 0 && (
  <div className="share-list">
  {mine.map((c) => (
- <div key={c.code} className="set-row">
+ <div key={c.code}>
+ <div className="set-row">
  <div>
  <code className="reset-code">{c.code}</code>
  <p className="fine">Works until {new Date(c.expiresAt).toLocaleDateString()}</p>
@@ -557,6 +625,38 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  <button className="btn btn-ghost" onClick={() => void revokeShare(c.code)} disabled={shareBusy}>
  Revoke
  </button>
+ </div>
+ {c.members.length > 0 && (
+ <div className="perm-list">
+ <p className="fine" style={{ padding: '0 4px' }}>Who joined, and what they may do:</p>
+ {c.members.map((m) => (
+ <div key={m.email} className="perm-row">
+ <div className="perm-name">
+ <strong>{m.name}</strong>
+ <span className="fine">{m.email}</span>
+ </div>
+ <div className="perm-checks">
+ {(['view', 'create', 'complete'] as const).map((k) => (
+ <label key={k} className="perm-check">
+ <input
+ type="checkbox"
+ checked={m.perms[k]}
+ disabled={shareBusy}
+ onChange={(e) => {
+ void setMemberPerm(c.code, m.email, k, e.target.checked);
+ }}
+ />
+ <span>{k === 'view' ? 'View goals' : k === 'create' ? 'Add goals' : 'Mark done'}</span>
+ </label>
+ ))}
+ </div>
+ <button className="btn btn-ghost" onClick={() => void removeMember(c.code, m.email)} disabled={shareBusy}>
+ Remove
+ </button>
+ </div>
+ ))}
+ </div>
+ )}
  </div>
  ))}
  </div>
@@ -582,6 +682,9 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  <strong>{b.ownerName}</strong>
  <p className="fine">
  {b.goals.length} goal{b.goals.length === 1 ? '' : 's'} · code {b.code}
+ {b.perms.view ? '' : ' · view is off'}
+ {b.perms.create ? '' : ' · cannot add goals'}
+ {b.perms.complete ? '' : ' · cannot mark done'}
  </p>
  </div>
  <button className="btn btn-ghost" onClick={() => void leaveShare(b.code)} disabled={shareBusy}>
@@ -966,6 +1069,11 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  ))}
  </select>
  </label>
+ {!isPro && (
+ <em className="fine" style={{ padding: '0 4px' }}>
+ Premium gives you the most modern natural voices and faster sync.
+ </em>
+ )}
  <button
  className="btn btn-ghost"
  onClick={() => speak('Hello! I am Reminder. I will keep you on track with your goals.', { voiceURI: s.voiceURI, pitch: s.voicePitch, rate: s.voiceRate })}

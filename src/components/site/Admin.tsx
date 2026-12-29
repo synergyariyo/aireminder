@@ -6,6 +6,8 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
  const [rows, setRows] = useState<AdminUserRow[]>([]);
  const [requests, setRequests] = useState<AdminPasswordRequest[]>([]);
  const [codes, setCodes] = useState<Record<string, string>>({});
+ const [promoCount, setPromoCount] = useState('5');
+ const [promoCodes, setPromoCodes] = useState<string[]>([]);
  const [shared, setShared] = useState<{ apiBaseUrl: string; hasKey: boolean; keyPreview?: string; model: string; proModel: string } | null>(null);
  const [usage, setUsage] = useState<AdminUsage>({ sharedToday: 0, sharedHour: 0, sharedDayLimit: 0, usersTodayTotal: 0, topUsers: [] });
  const [base, setBase] = useState('');
@@ -124,6 +126,49 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
  </div>
 
  {err && <p className="test-result bad">{err}</p>}
+
+ <section className="card set-card">
+ <div className="set-head">
+ <span className="set-icon">
+ <KeyRound size={18} />
+ </span>
+ <div>
+ <h3>Promo codes</h3>
+ <p className="muted">One-time codes. A free account that enters one becomes Premium, and the code stops working.</p>
+ </div>
+ </div>
+ <div className="set-row">
+ <label className="field grow">
+ <span>How many codes?</span>
+ <input
+ type="number"
+ min={1}
+ max={20}
+ value={promoCount}
+ onChange={(e) => setPromoCount(e.target.value)}
+ style={{ maxWidth: '120px' }}
+ />
+ </label>
+ <button
+ className="btn btn-primary"
+ disabled={busy}
+ onClick={async () => {
+ const n = Math.max(1, Math.min(20, parseInt(promoCount, 10) || 1));
+ const res = await act({ action: 'promo', count: n });
+ if (res && Array.isArray(res.codes)) setPromoCodes(res.codes.map(String));
+ }}
+ >
+ Make codes
+ </button>
+ </div>
+ {promoCodes.length > 0 && (
+ <div className="promo-list">
+ {promoCodes.map((c) => (
+ <code key={c} className="reset-code">{c}</code>
+ ))}
+ </div>
+ )}
+ </section>
 
  <section className="card set-card">
  <div className="set-head">

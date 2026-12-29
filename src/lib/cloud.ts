@@ -228,8 +228,9 @@ function cloudSettings(pub: any): Settings {
  notifyWhenClosed: pub?.notifyWhenClosed === true,
     themePreset: typeof pub?.themePreset === 'string' ? pub.themePreset : 'none',
     appBg: typeof pub?.appBg === 'string' ? pub.appBg : '',
-    chatBg: typeof pub?.chatBg === 'string' ? pub.chatBg : '',
-  };
+ chatBg: typeof pub?.chatBg === 'string' ? pub.chatBg : '',
+ onboardingTour: pub?.onboardingTour === true,
+ };
 }
 
 /**
@@ -257,9 +258,10 @@ export async function saveCloudSettings(draft: Partial<Settings>): Promise<Setti
     'themePreset',
     'notifyWhenClosed',
     'appBg',
-    'chatBg',
-    'plan',
+ 'chatBg',
+ 'plan',
  'onboarded',
+ 'onboardingTour',
  ];
  for (const k of keys) {
  if (draft[k] !== undefined) body[k] = draft[k];
@@ -389,15 +391,33 @@ export async function logRemindersSent(
 
 /* ---------------- Family and team sharing ---------------- */
 
+/** What a member of a family code may do on the shared goals. */
+export interface MemberPerms {
+ view: boolean;
+ create: boolean;
+ complete: boolean;
+}
+
+/** A person who joined a family code, with the permissions the family admin set. */
+export interface ShareMember {
+ email: string;
+ name: string;
+ joinedAt: number;
+ perms: MemberPerms;
+}
+
 export interface ShareCode {
  code: string;
  createdAt: number;
  expiresAt: number;
+ members: ShareMember[];
 }
 
 export interface SharedBoard {
  code: string;
  ownerName: string;
+ /** What the owner lets me do on this shared board. */
+ perms: MemberPerms;
  goals: Goal[];
  checkins: Checkin[];
  updatedAt: number;
@@ -418,7 +438,25 @@ export async function loadSharing(): Promise<SharingData> {
  mine: Array.isArray(j?.mine)
  ? j.mine
  .filter((c: any) => c && typeof c.code === 'string')
- .map((c: any): ShareCode => ({ code: String(c.code), createdAt: Number(c.createdAt) || 0, expiresAt: Number(c.expiresAt) || 0 }))
+ .map((c: any): ShareCode => ({
+ code: String(c.code),
+ createdAt: Number(c.createdAt) || 0,
+ expiresAt: Number(c.expiresAt) || 0,
+ members: Array.isArray(c.members)
+ ? c.members
+ .filter((m: any) => m && typeof m.email === 'string')
+ .map((m: any): ShareMember => ({
+ email: String(m.email),
+ name: String(m.name || m.email),
+ joinedAt: Number(m.joinedAt) || 0,
+ perms: {
+ view: m?.perms?.view !== false,
+ create: m?.perms?.create !== false,
+ complete: m?.perms?.complete !== false,
+ },
+ }))
+ : [],
+ }))
  : [],
  joined: Array.isArray(j?.joined)
  ? j.joined
@@ -426,6 +464,11 @@ export async function loadSharing(): Promise<SharingData> {
  .map((b: any): SharedBoard => ({
  code: String(b.code),
  ownerName: String(b.ownerName || 'Family'),
+ perms: {
+ view: b?.perms?.view !== false,
+ create: b?.perms?.create !== false,
+ complete: b?.perms?.complete !== false,
+ },
  goals: Array.isArray(b.goals) ? (b.goals as Goal[]) : [],
  checkins: Array.isArray(b.checkins) ? (b.checkins as Checkin[]) : [],
  updatedAt: Number(b.updatedAt) || 0,
@@ -563,4 +606,13 @@ export async function adminSupport(): Promise<{ items: SupportItem[]; unread: nu
 /** Admin only: mark one feedback or review as read. */
 export async function markSupportRead(id: string): Promise<void> {
  await call('POST', '/support', { action: 'read', id });
+}
+
+/* ---------------- Promo codes ---------------- */
+
+/** Redeem a single-use promo code. The account becomes Pro and the code is used up. */
+export async function redeemPromo(code: string): Promise<AccountUser> {
+ const res = await call('POST', '/auth', { mode: 'redeem', code });
+ const j: any = await res.json().catch(() => null);
+ return j?.user as AccountUser;
 }

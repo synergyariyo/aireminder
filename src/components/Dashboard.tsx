@@ -369,7 +369,7 @@ export function Dashboard({ onOpenChat }: { onOpenChat: () => void }) {
         </div>
       )}
 
-      <ProTools />
+      <ProTools onOpenChat={onOpenChat} />
 
       {showAdd && <GoalModal onClose={() => setShowAdd(false)} onSave={(input) => { if (addGoal(input)) { setShowAdd(false); notify(`Goal added: ${input.title}`); } }} />}
     </div>

@@ -109,6 +109,8 @@ export function cleanSettings(input) {
  notifyWhenClosed: s.notifyWhenClosed === true,
     appBg: cleanImage(s.appBg, 300000),
     chatBg: cleanImage(s.chatBg, 300000),
+    // True once the user has seen the onboarding tour. Saved in Cloudflare, never in the browser.
+    onboardingTour: s.onboardingTour === true,
     updatedAt: Date.now(),
   };
 }

@@ -39,7 +39,7 @@ export function Sidebar({ tab, onTab, live, onToggleLive, name, avatar, isAdmin 
          {NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin).map((item) => {
  const Icon = item.icon;
  return (
- <button key={item.id} className={tab === item.id ? 'active' : ''} onClick={() => onTab(item.id)}>
+ <button key={item.id} data-tab={item.id} className={tab === item.id ? 'active' : ''} onClick={() => onTab(item.id)}>
               <Icon size={18} />
               <span>{item.label}</span>
             </button>
@@ -57,18 +57,18 @@ export function Sidebar({ tab, onTab, live, onToggleLive, name, avatar, isAdmin 
           <span className="live-dot" />
         </button>
 
-        <div className="side-user">
-          {avatar ? (
-            <img src={avatar} alt="" className="avatar-letter avatar-photo" />
-          ) : (
-            <span className="avatar-letter">{initial}</span>
-          )}
-          <div>
-            <strong>{name.trim() || 'Friend'}</strong>
-            <span>Personal workspace</span>
-          </div>
-          <Sparkles size={14} className="side-user-spark" />
-        </div>
+        <button className="side-user" onClick={() => onTab('settings')} title="Open Settings" aria-label="Open Settings">
+ {avatar ? (
+ <img src={avatar} alt="" className="avatar-letter avatar-photo" />
+ ) : (
+ <span className="avatar-letter">{initial}</span>
+ )}
+ <div>
+ <strong>{name.trim() || 'Friend'}</strong>
+ <span>Personal workspace</span>
+ </div>
+ <Sparkles size={14} className="side-user-spark" />
+ </button>
       </div>
     </aside>
   );

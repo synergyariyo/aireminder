@@ -55,6 +55,7 @@ const DEFAULT_SETTINGS: Settings = {
  appBg: '',
  chatBg: '',
  notifyWhenClosed: false,
+ onboardingTour: false,
 };
 
 function emptyState(settings: Settings = DEFAULT_SETTINGS): AppState {
@@ -409,6 +410,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   'chatBg',
   'plan',
   'onboarded',
+  'onboardingTour',
   ];
  const patch: Partial<Settings> = {};
  for (const k of keys) {
