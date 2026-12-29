@@ -314,12 +314,13 @@ export function createRecognizer(handlers: RecognizerHandlers): Recognizer {
  else interimText += best;
  }
  const fin = finalText.trim();
+ const interim = interimText.trim();
  if (fin) {
- pending = '';
  handlers.onFinal(fin);
- } else {
- pending = interimText.trim();
  }
+ // Keep any words that are heard but not final yet, even when a final part arrives
+ // in the same event. Fast speech often comes in one long mixed result.
+ pending = interim;
  };
     rec.onerror = (e: any) => {
       const err = String(e?.error || 'unknown');
@@ -328,6 +329,8 @@ export function createRecognizer(handlers: RecognizerHandlers): Recognizer {
         handlers.onListeningChange?.(false);
         handlers.onError?.(err);
       }
+      // 'no-speech', 'aborted' and 'network' are normal during pauses. onend restarts
+      // the microphone, so slow speech with long pauses is still caught.
     };
      rec.onend = () => {
  handlers.onListeningChange?.(false);

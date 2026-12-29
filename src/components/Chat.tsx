@@ -6,6 +6,7 @@ import { isOnline } from '../lib/ai';
 import { createRecognizer, isSpeaking, onSpeakingChange, stopSpeaking, type Recognizer } from '../lib/speech';
 import { fileToDoc } from '../lib/docs';
 import { cloudTranscribe, CloudError } from '../lib/cloud';
+import { autoCorrectText } from '../lib/autocorrect';
 import { RichText } from './RichText';
 
 const SUGGESTIONS = ['Start my day', 'What are my goals?', 'How am I doing?', 'Add goal: exercise for 30 minutes every day'];
@@ -63,8 +64,9 @@ export function Chat() {
 
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
-    const text = input.trim();
-    if (!text || isBusy) return;
+    const raw = input.trim();
+    if (!raw || isBusy) return;
+    const text = state.settings.autoCorrect ? autoCorrectText(raw) : raw;
     setInput('');
     recRef.current?.stop();
     void sendMessage(text);
@@ -82,7 +84,10 @@ export function Chat() {
     }
     if (!recRef.current) {
       recRef.current = createRecognizer({
-        onFinal: (t) => setInput((prev) => (prev ? prev + ' ' : '') + t),
+        onFinal: (t) => {
+          const fixed = state.settings.autoCorrect ? autoCorrectText(t) : t;
+          setInput((prev) => (prev ? prev + ' ' : '') + fixed);
+        },
         onListeningChange: setListening,
         onError: () => notify('Microphone is blocked. Allow it in your browser settings.'),
       });
@@ -143,8 +148,8 @@ export function Chat() {
   notify('Transcribing your voice note…');
   // Send the user's own names and goal topics, so the model hears them right.
  const names = state.goals.slice(0, 12).map((g) => g.title).join(', ');
- const text = await cloudTranscribe(blob, [state.settings.name.trim(), names].filter(Boolean).join('. '));
-  await sendMessage(text);
+ const heard = await cloudTranscribe(blob, [state.settings.name.trim(), names].filter(Boolean).join('. '));
+  await sendMessage(state.settings.autoCorrect ? autoCorrectText(heard) : heard);
   } catch (err) {
   // No speech model on the account: fall back to live voice typing, which the browser does itself.
   const msg = err instanceof Error ? err.message : '';
@@ -278,6 +283,9 @@ export function Chat() {
  }
  }}
             placeholder={listening ? 'Listening… speak now' : 'Message Reminder…'}
+            spellCheck
+            autoCorrect="on"
+            autoCapitalize="sentences"
           />
            <button type="submit" className="send-btn" disabled={!input.trim() || isBusy} aria-label="Send">
  <ArrowUp size={18} />

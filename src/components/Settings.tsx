@@ -1024,6 +1024,22 @@ export function SettingsPage({ onBack }: { onBack: () => void }) {
  <span />
  </button>
  </div>
+
+ <div className="set-row">
+ <label className="field grow">
+ <span>Auto-correct my words</span>
+ <em className="fine">Fixes common spelling mistakes in typed text and voice input. Saved in Cloudflare with your other settings.</em>
+ </label>
+ <button
+ className={`switch ${s.autoCorrect ? 'on' : ''}`}
+ role="switch"
+ aria-checked={s.autoCorrect}
+ aria-label="Auto-correct my words"
+ onClick={() => updateSettings({ autoCorrect: !s.autoCorrect })}
+ >
+ <span />
+ </button>
+ </div>
  </section>
 
  <section className="card set-card">

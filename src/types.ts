@@ -68,6 +68,8 @@ export interface Settings {
  /** IANA time zone name, for example Africa/Lagos. */
  timezone: string;
  speakReplies: boolean;
+ /** True when the app should auto-correct typed and spoken text. */
+ autoCorrect: boolean;
  voiceURI: string;
  onboarded: boolean;
  /** True when the data lives in Cloudflare under the signed-in account. */

@@ -97,6 +97,7 @@ export function cleanSettings(input) {
     briefingTime: /^\d{2}:\d{2}$/.test(s.briefingTime) ? s.briefingTime : '07:00',
     timezone: str(s.timezone, 60),
     speakReplies: s.speakReplies !== false,
+    autoCorrect: s.autoCorrect !== false,
     voiceURI: str(s.voiceURI, 200),
  voicePitch: Number.isFinite(Number(s.voicePitch)) ? Math.min(2, Math.max(0, Number(s.voicePitch))) : 1,
  voiceRate: Number.isFinite(Number(s.voiceRate)) ? Math.min(2, Math.max(0.5, Number(s.voiceRate))) : 1.02,

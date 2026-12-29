@@ -212,6 +212,7 @@ function cloudSettings(pub: any): Settings {
  briefingTime: typeof pub?.briefingTime === 'string' ? pub.briefingTime : '07:00',
  timezone: typeof pub?.timezone === 'string' ? pub.timezone : '',
  speakReplies: pub?.speakReplies !== false,
+ autoCorrect: pub?.autoCorrect !== false,
  voiceURI: typeof pub?.voiceURI === 'string' ? pub.voiceURI : '',
  voicePitch: typeof pub?.voicePitch === 'number' && pub.voicePitch >= 0 && pub.voicePitch <= 2 ? pub.voicePitch : 1,
  voiceRate: typeof pub?.voiceRate === 'number' && pub.voiceRate >= 0.5 && pub.voiceRate <= 2 ? pub.voiceRate : 1.02,
@@ -246,6 +247,7 @@ export async function saveCloudSettings(draft: Partial<Settings>): Promise<Setti
  'briefingTime',
  'timezone',
  'speakReplies',
+ 'autoCorrect',
  'voiceURI',
  'voicePitch',
  'voiceRate',
@@ -522,6 +524,33 @@ export async function submitSupport(input: {
  company?: string;
 }): Promise<void> {
  await call('POST', '/support', input);
+}
+
+/** Public: reviews that people sent from the Support page, newest first. No emails. */
+export interface PublicReview {
+  id: string;
+  name: string;
+  rating: number;
+  message: string;
+  at: number;
+}
+
+export async function loadPublicReviews(): Promise<PublicReview[]> {
+  try {
+    const res = await fetch(`${API}/reviews`, { credentials: 'include' });
+    if (!res.ok) return [];
+    const j: any = await res.json().catch(() => null);
+    if (!Array.isArray(j?.items)) return [];
+    return j.items.map((r: any) => ({
+      id: String(r?.id || ''),
+      name: String(r?.name || ''),
+      rating: Number(r?.rating) || 0,
+      message: String(r?.message || ''),
+      at: Number(r?.at) || 0,
+    }));
+  } catch {
+    return [];
+  }
 }
 
 /** Admin only: every feedback and review, newest first. */

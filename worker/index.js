@@ -17,6 +17,7 @@ const CSP = [
   "base-uri 'self'",
   "form-action 'self'",
   "frame-src https://www.youtube.com https://www.youtube-nocookie.com",
+  "img-src 'self' data: blob: https://i.ytimg.com",
   "frame-ancestors 'none'",
 ].join('; ');
 
@@ -37,6 +38,7 @@ import { onRequestGet as getHistory, onRequestPost as postHistory, cleanReminder
 import { onRequestPost as postRead } from '../functions/api/read.js';
 import { onRequestPost as postTranscribe } from '../functions/api/transcribe.js';
 import { onRequestGet as getSupport, onRequestPost as postSupport } from '../functions/api/support.js';
+import { onRequestGet as getReviews } from '../functions/api/reviews.js';
 import { onRequestPost as postAuth, onRequestDelete as deleteAuth, onRequestGet as getMe } from '../functions/api/auth.js';
 import { onRequestGet as getAdmin, onRequestPost as postAdmin } from '../functions/api/admin.js';
 import { onRequestGet as getPush, onRequestPost as postPush } from '../functions/api/push.js';
@@ -231,6 +233,10 @@ export default {
  if (path === '/api/admin') {
  if (request.method === 'GET') return getAdmin({ request, env });
  if (request.method === 'POST') return postAdmin({ request, env });
+ return json({ error: 'Method not allowed.' }, 405);
+ }
+ if (path === '/api/reviews') {
+ if (request.method === 'GET') return getReviews({ request, env });
  return json({ error: 'Method not allowed.' }, 405);
  }
  if (path === '/api/support') {

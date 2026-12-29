@@ -5,6 +5,7 @@ import { useStore } from '../store';
 import { AILogo } from './Logo';
 import { createRecognizer, isAiVoiceActive, isEchoOfAiSpeech, isSpeaking, onSpeakingChange, stopSpeaking, type Recognizer } from '../lib/speech';
 import { notifyPermission, requestNotifyPermission, type NotifyPermission } from '../lib/notify';
+import { autoCorrectText } from '../lib/autocorrect';
 import { pipSupported, requestPipWindow } from '../lib/pip';
 import widgetCss from '../liveWidget.css?inline';
 
@@ -77,10 +78,13 @@ export function LiveOverlay() {
   const latest = msgs[msgs.length - 1];
   const shown = msgs.slice(-2);
 
+  const autoRef = useRef(state.settings.autoCorrect);
+  autoRef.current = state.settings.autoCorrect;
+
   const send = (text: string) => {
-    const t = text.trim();
-    if (!t || isBusy) return;
-    void sendMessage(t);
+    const raw = text.trim();
+    if (!raw || isBusy) return;
+    void sendMessage(autoRef.current ? autoCorrectText(raw) : raw);
   };
 
    useEffect(() => {
@@ -99,13 +103,14 @@ export function LiveOverlay() {
  useEffect(() => {
  const rec = createRecognizer({
  onFinal: (text) => {
- const t = text.trim();
- if (!t) return;
+ const raw = text.trim();
+ if (!raw) return;
  // Ignore the AI's own voice coming back through the microphone. It is not the user,
  // so it never goes back to the AI as if the user said it.
- if (isEchoOfAiSpeech(t) || isAiVoiceActive()) return;
+ if (isEchoOfAiSpeech(raw) || isAiVoiceActive()) return;
  // The user is speaking: pause the voice at once and listen.
  if (isSpeaking()) stopSpeaking();
+ const t = autoRef.current ? autoCorrectText(raw) : raw;
  void sendMessage(t);
  },
  onListeningChange: (v) => {

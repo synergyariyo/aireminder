@@ -2477,6 +2477,20 @@ select {
 .hero-shot img { width: min(420px, 92%); border-radius: var(--radius); box-shadow: var(--shadow); border: 1px solid var(--line); }
 .hero-video { width: min(860px, 100%); border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); box-shadow: var(--shadow); background: #0e0b2b; line-height: 0; }
 .hero-video video, .hero-video iframe { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border: 0; }
+.hero-play { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; padding: 0; border: 0; background: #0e0b2b; cursor: pointer; line-height: 0; }
+.hero-play img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0.82; }
+.hero-play-btn { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); display: flex; align-items: center; justify-content: center; width: 76px; height: 76px; border-radius: 50%; background: var(--grad, var(--primary)); color: #fff; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); padding-left: 4px; }
+.hero-play-note { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); background: rgba(0, 0, 0, 0.72); color: #fff; font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 999px; line-height: 1.3; white-space: nowrap; }
+
+/* Reviews on the homepage, after the hero video */
+.site-reviews { margin-top: 8px; }
+.review-grid { display: grid; gap: 14px; grid-template-columns: 1fr; margin-top: 16px; text-align: left; }
+@media (min-width: 720px) { .review-grid { grid-template-columns: repeat(3, 1fr); } }
+.review-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; box-shadow: var(--shadow); display: grid; gap: 8px; }
+.review-stars { display: flex; gap: 3px; color: var(--line); }
+.review-stars svg.on { color: #f5b301; }
+.review-card p { margin: 0; color: var(--text); font-size: 14px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
+.review-name { color: var(--muted); font-size: 13px; font-weight: 600; }
 
 /* ---------------- Live demo card (replaces the old screenshots) ---------------- */
 

@@ -1,8 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ArrowRight, Check, ChevronLeft, Menu, Moon, Sparkles, Star, Sun, Target } from 'lucide-react';
+import { ArrowRight, Check, ChevronLeft, Menu, Moon, Play, Sparkles, Star, Sun, Target } from 'lucide-react';
 import { useStore } from '../../store';
 import { AILogo } from '../Logo';
-import { DemoShot } from './DemoShot';
 import {
  getRecoveryQuestion,
  loginWithCode,
@@ -11,6 +10,7 @@ import {
  resetWithQuestion,
  saveCloudSettings,
  submitSupport,
+ loadPublicReviews,
  CloudError,
 } from '../../lib/cloud';
 
@@ -119,12 +119,24 @@ export function SiteShell({ route, go, children }: { route: SiteRoute; go: (r: S
 /* ---------------- Home ---------------- */
 
 const HERO_WORDS = ['goals', 'reminders', 'daily actions', 'milestones', 'wins'];
+const HERO_VIDEO_ID = 'RCKdwZT5YiY';
 
 function Home({ go }: { go: (r: SiteRoute) => void }) {
  const [wordIndex, setWordIndex] = useState(0);
+ const [videoPlaying, setVideoPlaying] = useState(false);
+ const [reviews, setReviews] = useState<{ id: string; name: string; rating: number; message: string; at: number }[]>([]);
  useEffect(() => {
  const id = setInterval(() => setWordIndex((i) => (i + 1) % HERO_WORDS.length), 2400);
  return () => clearInterval(id);
+ }, []);
+ useEffect(() => {
+ let alive = true;
+ void loadPublicReviews().then((items) => {
+ if (alive) setReviews(items);
+ });
+ return () => {
+ alive = false;
+ };
  }, []);
  return (
  <>
@@ -145,15 +157,57 @@ function Home({ go }: { go: (r: SiteRoute) => void }) {
  </div>
          <div className="hero-shot">
           <div className="hero-video">
-            <iframe
-              src="https://www.youtube.com/embed/RCKdwZT5YiY?autoplay=1&mute=1&loop=1&playlist=RCKdwZT5YiY&rel=0&playsinline=1"
-              title="AI Reminder demo: stop forgetting your goals, start achieving them now"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-              referrerPolicy="strict-origin-when-cross-origin"
-              allowFullScreen
-            />
+            {videoPlaying ? (
+              <iframe
+                src={`https://www.youtube.com/embed/${HERO_VIDEO_ID}?autoplay=1&mute=0&loop=1&playlist=${HERO_VIDEO_ID}&rel=0&playsinline=1`}
+                title="AI Reminder demo: stop forgetting your goals, start achieving them now"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                referrerPolicy="strict-origin-when-cross-origin"
+                allowFullScreen
+              />
+            ) : (
+              <button
+                type="button"
+                className="hero-play"
+                onClick={() => setVideoPlaying(true)}
+                aria-label="Play the AI Reminder demo video with sound"
+              >
+                <img
+                  src={`https://i.ytimg.com/vi/${HERO_VIDEO_ID}/hqdefault.jpg`}
+                  alt="AI Reminder demo video preview"
+                  loading="lazy"
+                />
+                <span className="hero-play-btn">
+                  <Play size={30} fill="currentColor" />
+                </span>
+                <span className="hero-play-note">Play the demo with sound</span>
+              </button>
+            )}
           </div>
         </div>
+ </section>
+
+ {/* Reviews */}
+ <section className="site-hero small site-reviews">
+ <p className="eyebrow">Reviews</p>
+ <h2>What people say</h2>
+ {reviews.length ? (
+ <div className="review-grid">
+ {reviews.map((r) => (
+ <article className="review-card" key={r.id}>
+ <div className="review-stars" aria-label={`${r.rating} out of 5 stars`}>
+ {[1, 2, 3, 4, 5].map((n) => (
+ <Star key={n} size={16} fill={n <= r.rating ? 'currentColor' : 'none'} className={n <= r.rating ? 'on' : ''} />
+ ))}
+ </div>
+ <p>{r.message}</p>
+ <span className="review-name">{r.name || 'AI Reminder user'}</span>
+ </article>
+ ))}
+ </div>
+ ) : (
+ <p className="sub">No reviews yet. <button type="button" className="btn-link" onClick={() => go('support')}>Be the first to write one.</button></p>
+ )}
  </section>
 
  {/* Audience */}
@@ -206,9 +260,6 @@ function Home({ go }: { go: (r: SiteRoute) => void }) {
  <button className="btn btn-primary btn-lg" onClick={() => go('signup')}>
  Start your first goal <ArrowRight size={17} />
  </button>
- </div>
- <div className="hero-shot">
- <DemoShot variant="goals" />
  </div>
  </section>
  </>

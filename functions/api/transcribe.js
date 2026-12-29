@@ -120,7 +120,8 @@ export async function onRequestPost(context) {
  // Help the model with fast speech, Nigerian-accented English, and the user's own names.
  const hints = String(form.get('context') || '').trim().slice(0, 900);
  const prompt =
- 'Transcribe this voice note carefully. It may be fast speech. The speaker may have a Nigerian accent. ' +
+ 'Transcribe this voice note carefully. The speaker may speak slowly or fast, with pauses or without pauses. The speaker may have a Nigerian accent. ' +
+ 'Do not drop any words. Write every word the speaker said, in order. ' +
  'Keep names, place names and brand names exactly as said. This is a personal goal and task note. ' +
  (hints ? 'Names and topics the user often mentions: ' + hints + '. ' : '');
 
