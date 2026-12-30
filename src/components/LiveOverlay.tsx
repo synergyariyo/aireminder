@@ -5,6 +5,7 @@ import { AILogo } from './Logo';
 import { RichText } from './RichText';
 import { createRecognizer, isAiVoiceActive, isEchoOfAiSpeech, isSpeaking, onSpeakingChange, stopSpeaking, type Recognizer } from '../lib/speech';
 import { autoCorrectText } from '../lib/autocorrect';
+import { startLiveBackground, stopLiveBackground } from '../lib/native';
 
 const PANEL_W = 380;
 const PANEL_H = 560;
@@ -59,12 +60,18 @@ export function LiveOverlay() {
  },
  onListeningChange: (v) => {
  setListening(v);
- if (v) setError(null);
+ if (v) {
+ setError(null);
+ // In the Android app, keep the microphone running in the background.
+ startLiveBackground();
+ }
  },
  onError: (err) => {
  setError(
  err === 'not-allowed' || err === 'service-not-allowed'
  ? 'The microphone is blocked. Tap the mic button to try again.'
+ : err === 'not-supported'
+ ? 'Voice input is not supported on this phone. Type your message instead.'
  : err === 'restart-loop'
  ? 'The microphone kept dropping out, so voice input paused. Tap the mic button to try again.'
  : `Voice input error: ${err}. Tap the mic button to try again.`
@@ -86,6 +93,7 @@ export function LiveOverlay() {
  off();
  rec.stop();
  stopSpeaking();
+ stopLiveBackground();
  };
  // eslint-disable-next-line react-hooks/exhaustive-deps
  }, []);

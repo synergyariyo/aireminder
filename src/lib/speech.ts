@@ -1,5 +1,9 @@
 /* Voice output (speech synthesis) and voice input (speech recognition). */
 
+import { SpeechRecognition } from '@capacitor-community/speech-recognition';
+import { TextToSpeech } from '@capacitor-community/text-to-speech';
+import { isAndroidApp } from './native';
+
 let speaking = false;
 let speakSeq = 0;
 let watchdog: number | undefined;
@@ -173,7 +177,7 @@ export function speak(text: string, opts: SpeakOptions = {}): void {
  opts.onEnd?.();
  return;
  }
- if (!window.speechSynthesis) {
+ if (!window.speechSynthesis && !isAndroidApp()) {
  opts.onEnd?.();
  return;
  }
@@ -191,7 +195,7 @@ export function speak(text: string, opts: SpeakOptions = {}): void {
 export function speakMore(text: string, opts: SpeakOptions = {}): void {
  const clean = cleanForSpeech(text);
  if (!clean) return;
- if (!window.speechSynthesis) return;
+ if (!window.speechSynthesis && !isAndroidApp()) return;
  queue.push(clean);
  spokenLog.push({ text: clean, at: Date.now() });
  pump(opts);
@@ -205,10 +209,38 @@ function pump(opts: SpeakOptions): void {
 }
 
 function runUtterance(clean: string, opts: SpeakOptions): void {
- const synth = window.speechSynthesis;
+ const rate = Math.min(2, Math.max(0.5, opts.rate ?? 1.02));
+ const pitch = Math.min(2, Math.max(0, opts.pitch ?? 1));
  running = true;
  spokenLog.push({ text: clean, at: Date.now() });
  if (spokenLog.length > 200) spokenLog.shift();
+
+ if (isAndroidApp()) {
+ // In the Android app, use the phone's own text-to-speech engine.
+ const seq = ++speakSeq;
+ let done = false;
+ const finish = () => {
+ if (done || seq !== speakSeq) return;
+ done = true;
+ window.clearTimeout(watchdog);
+ running = false;
+ if (queue.length) {
+ pump(opts);
+ return;
+ }
+ setSpeaking(false);
+ opts.onEnd?.();
+ };
+ setSpeaking(true);
+ window.clearTimeout(watchdog);
+ watchdog = window.setTimeout(finish, Math.min(120000, clean.length * 85 + 4000));
+ void TextToSpeech.speak({ text: clean, lang: 'en-US', rate, pitch, volume: 1, queueStrategy: 0 })
+ .then(finish)
+ .catch(finish);
+ return;
+ }
+
+ const synth = window.speechSynthesis;
  const u = new SpeechSynthesisUtterance(clean);
  const voice = pickVoice(synth.getVoices(), opts.voiceURI);
  if (voice) u.voice = voice;
@@ -250,6 +282,9 @@ function runUtterance(clean: string, opts: SpeakOptions): void {
  } catch {
  /* ignore */
  }
+ if (isAndroidApp()) {
+ void TextToSpeech.stop().catch(() => undefined);
+ }
  setSpeaking(false);
 }
 
@@ -277,6 +312,7 @@ export interface Recognizer {
 }
 
 export function createRecognizer(handlers: RecognizerHandlers): Recognizer {
+  if (isAndroidApp()) return createNativeRecognizer(handlers);
   const w = window as unknown as { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown };
   const SR = (w.SpeechRecognition || w.webkitSpeechRecognition) as (new () => any) | undefined;
   if (!SR) {
@@ -384,6 +420,168 @@ export function createRecognizer(handlers: RecognizerHandlers): Recognizer {
         /* ignore */
       }
       handlers.onListeningChange?.(false);
+    },
+  };
+}
+
+/**
+ * Android app recognizer. It uses the phone's speech service, because the
+ * Android WebView has no browser speech recognition. The phone stops
+ * listening after each pause, so this restarts it to keep Live mode on.
+ */
+function createNativeRecognizer(handlers: RecognizerHandlers): Recognizer {
+  let want = false;
+  let pending = '';
+  let availableChecked = false;
+  let listenersReady: Promise<void> | null = null;
+  let restartTimer: number | undefined;
+  let finalizeTimer: number | undefined;
+  let watchdog: number | undefined;
+
+  const tell = (v: boolean) => handlers.onListeningChange?.(v);
+
+  const clearTimers = () => {
+    window.clearTimeout(restartTimer);
+    window.clearTimeout(finalizeTimer);
+    window.clearTimeout(watchdog);
+    restartTimer = undefined;
+    finalizeTimer = undefined;
+    watchdog = undefined;
+  };
+
+  const fail = (code: string) => {
+    want = false;
+    clearTimers();
+    tell(false);
+    handlers.onError?.(code);
+  };
+
+  // Restart the microphone when no sound arrives for a while. Some phones
+  // end listening on silence without telling the app.
+  const armWatchdog = () => {
+    window.clearTimeout(watchdog);
+    watchdog = window.setTimeout(() => {
+      if (!want) return;
+      void SpeechRecognition.stop().catch(() => undefined);
+      window.clearTimeout(restartTimer);
+      restartTimer = window.setTimeout(() => {
+        if (want) void listen();
+      }, 400);
+    }, 9000);
+  };
+
+  const finishedSpeech = () => {
+    if (!want) return;
+    window.clearTimeout(finalizeTimer);
+    // Give the phone a moment to send the final words, then send them and listen again.
+    finalizeTimer = window.setTimeout(() => {
+      if (!want) return;
+      const text = pending;
+      pending = '';
+      if (text) handlers.onFinal(text);
+      if (!want) return;
+      void listen();
+    }, 900);
+  };
+
+  const ensureListeners = (): Promise<void> => {
+    if (listenersReady) return listenersReady;
+    listenersReady = (async () => {
+      await SpeechRecognition.addListener('partialResults', (data) => {
+        if (!want) return;
+        const matches = Array.isArray(data?.matches) ? data.matches : [];
+        let best = '';
+        for (const m of matches) {
+          const t = String(m || '').trim();
+          if (t.length > best.length) best = t;
+        }
+        if (best) pending = best;
+        armWatchdog();
+      });
+      await SpeechRecognition.addListener('listeningState', (data) => {
+        if (!want) return;
+        if (data?.status === 'stopped') {
+          tell(false);
+          finishedSpeech();
+        }
+      });
+    })().catch(() => undefined);
+    return listenersReady;
+  };
+
+  const listen = async (): Promise<void> => {
+    if (!want) return;
+    await ensureListeners();
+    if (!want) return;
+    try {
+      if (!availableChecked) {
+        const info = await SpeechRecognition.available();
+        if (!info.available) {
+          fail('not-supported');
+          return;
+        }
+        availableChecked = true;
+      }
+      await SpeechRecognition.start({
+        language: handlers.lang || 'en-US',
+        maxResults: 3,
+        partialResults: true,
+        popup: false,
+      });
+      if (!want) {
+        void SpeechRecognition.stop().catch(() => undefined);
+        return;
+      }
+      tell(true);
+      armWatchdog();
+    } catch (e) {
+      const err = e as { message?: string; code?: string };
+      const text = `${err?.message ?? ''} ${err?.code ?? ''} ${String(e)}`;
+      if (/permission|not-allowed|denied/i.test(text)) {
+        fail('not-allowed');
+        return;
+      }
+      if (/not available|unavailable/i.test(text)) {
+        fail('not-supported');
+        return;
+      }
+      // Busy or stopped for a moment. Try again shortly.
+      window.clearTimeout(restartTimer);
+      restartTimer = window.setTimeout(() => {
+        if (want) void listen();
+      }, 700);
+    }
+  };
+
+  return {
+    supported: true,
+    start() {
+      if (want) return;
+      want = true;
+      pending = '';
+      void (async () => {
+        try {
+          const perm = await SpeechRecognition.checkPermissions();
+          if (perm.speechRecognition !== 'granted') {
+            const asked = await SpeechRecognition.requestPermissions();
+            if (asked.speechRecognition !== 'granted') {
+              if (want) fail('not-allowed');
+              return;
+            }
+          }
+        } catch {
+          /* Older phones or no dialog: try to listen and see. */
+        }
+        if (!want) return;
+        await listen();
+      })();
+    },
+    stop() {
+      want = false;
+      pending = '';
+      clearTimers();
+      tell(false);
+      void SpeechRecognition.stop().catch(() => undefined);
     },
   };
 }

@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">AI Reminder</string>
+    <string name="title_activity_main">AI Reminder</string>
+    <string name="package_name">com.synergysolutions.aireminder</string>
+    <string name="custom_url_scheme">com.synergysolutions.aireminder</string>
+    <string name="live_channel_name">Live mode</string>
+    <string name="live_channel_text">Shows a notice while Live mode listens in the background.</string>
+    <string name="live_notice_title">Live mode is on</string>
+    <string name="live_notice_text">AI Reminder is listening. Tap to open.</string>
+</resources>

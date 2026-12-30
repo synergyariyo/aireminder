@@ -130,6 +130,42 @@ When email sending is off or fails, the forgot-password request still goes to th
 - Push to GitHub `main`. GitHub auto-deploys to Cloudflare Pages (app) and the Worker (cron + push). No manual `wrangler` deploy.
 - Live URL: `https://aireminder.synergysolutionsagency.workers.dev`
 
+## Android app (December 2026)
+
+The `android/` folder holds an Android app wrapper for the web app. It uses Capacitor. The app loads the live site (`https://aireminder.synergysolutionsagency.workers.dev`), so login, data and API are the same as the website. Website updates show up in the app at once.
+
+### What the app adds
+
+- **Background Live mode**: a foreground service (`LiveModeService.java`) shows a "Live mode is on" notice, holds a wake lock, and tells Android the app uses the microphone. The mic and the AI voice keep running when the user switches to another app. Pause Live mode with the square button to stop the service.
+- **Phone voice**: Android WebView has no browser speech API. The app uses the phone's own speech service for listening and the phone's own text-to-speech engine for the AI voice. The bridge is in `src/lib/speech.ts` and `src/lib/native.ts`.
+- **Bridge**: `LiveModePlugin.java` is the bridge the web app calls to start and stop the background service.
+
+### Files
+
+- `capacitor.config.ts`: app ID `com.synergysolutions.aireminder`, app name "AI Reminder", live site URL.
+- `android/app/src/main/AndroidManifest.xml`: mic, foreground service and wake lock permissions; the service.
+- `android/app/src/main/java/com/synergysolutions/aireminder/`: `MainActivity`, `LiveModePlugin`, `LiveModeService`.
+
+### Build and test
+
+1. Install Android Studio (it includes the Java JDK and Android SDK).
+2. Run `npm install`, then `npm run android:sync` (builds the web app and syncs plugins).
+3. Run `npm run android:open` to open the project in Android Studio.
+4. Connect a phone with USB debugging, or start an emulator, and press **Run**.
+5. Open Live mode, then press Home. The notice "Live mode is on" must stay in the notification bar, and the mic must keep listening.
+
+### Publish to Google Play
+
+1. In Android Studio: **Build → Generate Signed App Bundle / APK → Android App Bundle**. Create a keystore file (`.jks`). Keep the keystore and its passwords safe; never commit them (`android/.gitignore` ignores `*.jks` and `*.keystore`).
+2. Create a Google Play Console account (one-time fee) and a new app.
+3. Fill the store listing: name, short and full description, app icon, phone screenshots, feature graphic.
+4. Complete the policy forms: **Data safety** (account details, audio/voice), **Content rating**, **Target audience**, and **Foreground service permissions** (say the microphone service keeps Live mode running while the user is in another app).
+5. Add a privacy policy link. It must state that the app uses the microphone and sends voice to the AI service.
+6. Upload the `.aab` to **Internal testing** first and test it on a real phone.
+7. New personal developer accounts must run a **closed test** before production. Upload to Production when the test passes and Google approves.
+
+To share without Google Play: build a signed APK (**Build → Generate Signed App Bundle / APK → APK**) and send the file to users. They must allow install from unknown sources.
+
 ### Live mode update (December 2026, second pass)
 
 - Live mode is now a floating panel. Drag it by its head to move it anywhere on screen.
