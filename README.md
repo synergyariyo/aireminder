@@ -145,6 +145,23 @@ The `android/` folder holds an Android app wrapper for the web app. It uses Capa
 - `capacitor.config.ts`: app ID `com.synergysolutions.aireminder`, app name "AI Reminder", live site URL.
 - `android/app/src/main/AndroidManifest.xml`: mic, foreground service and wake lock permissions; the service.
 - `android/app/src/main/java/com/synergysolutions/aireminder/`: `MainActivity`, `LiveModePlugin`, `LiveModeService`.
+- `assets/`: source images for the app icon and splash screen, made from `public/icon.png` (`icon-only.png`, `icon-foreground.png`, `icon-background.png`, `splash.png`, `splash-dark.png`).
+
+### App icon and splash screen
+
+The launcher icon, round icon, adaptive icon layers and all splash images come from the AI Reminder logo in `public/icon.png`. They were made with `@capacitor/assets`. To make them again after a logo change:
+
+1. Make the `assets/` images again from the logo (1024 x 1024 for icons, 2732 x 2732 for splash, logo centered).
+2. Run `npx @capacitor/assets generate --android`. The white background is the logo corner color.
+3. Run `npm run android:sync`.
+
+### Direct APK download (no Play Store)
+
+The GitHub workflow `.github/workflows/android-apk.yml` builds a debug APK in the cloud on each push to `main` (when Android files change) and on manual run. Download it from the run page (Artifacts, `ai-reminder-debug-apk`) or from the rolling release link:
+
+`https://github.com/synergyariyo/aireminder/releases/download/apk-latest/app-debug.apk`
+
+On the phone, open the APK and allow "Install unknown apps" when Android asks. Then tap Install. A debug APK is for testing. For public release, use a signed build.
 
 ### Build and test
 
