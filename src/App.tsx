@@ -53,6 +53,8 @@ export default function App() {
  const [route, setRoute] = useState<SiteRoute>('home');
  const live = state.live;
  const [menuOpen, setMenuOpen] = useState(false);
+ const [liveMinimized, setLiveMinimized] = useState(false);
+ useEffect(() => { if (!live) setLiveMinimized(false); }, [live]);
 
  // Close the phone menu when the screen gets wide again, or when the user presses Escape.
  useEffect(() => {
@@ -171,13 +173,13 @@ export default function App() {
  </main>
  </div>
 
- {/* Live mode floats above the page. The user can keep browsing while it runs. */}
- {live && <LiveOverlay />}
+ {/* Live mode floats above the page. Never on chat page; only shown when not minimized. */}
+ {live && !liveMinimized && tab !== 'chat' && <LiveOverlay onMinimize={() => setLiveMinimized(true)} />}
 
       <button
         className={`fab-live ${live ? 'is-on' : ''}`}
-        onClick={() => setLive(!live)}
-        title={live ? 'Pause live mode' : 'Start live mode'}
+        onClick={() => { if (live) setLiveMinimized(true); else setLive(true); }}
+        title={live ? 'Minimize live mode' : 'Start live mode'}
       >
         {live ? <Square size={14} fill="currentColor" /> : <Mic size={17} />}
         <span>{live ? 'Live · On' : 'Live'}</span>

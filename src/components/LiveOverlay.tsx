@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { Mic, MicOff, GripHorizontal, Send, Square, VolumeX } from 'lucide-react';
+import { Mic, MicOff, GripHorizontal, Send, Square, VolumeX, Minus } from 'lucide-react';
 import { useStore } from '../store';
 import { AILogo } from './Logo';
 import { RichText } from './RichText';
@@ -17,7 +17,7 @@ const PANEL_H = 560;
  * background audio service, so live mode keeps running when the user
  * switches to another app.
  */
-export function LiveOverlay() {
+export function LiveOverlay({ onMinimize }: { onMinimize?: () => void }) {
  const { state, isBusy, sendMessage, setLive } = useStore();
  const [listening, setListening] = useState(false);
  const [speaking, setSpeaking] = useState(false);
@@ -236,6 +236,9 @@ export function LiveOverlay() {
  <VolumeX size={16} />
  </button>
  )}
+ <button className="icon-btn" onClick={() => onMinimize?.()} title="Minimize" aria-label="Minimize live mode">
+ <Minus size={14} />
+ </button>
  <button className="icon-btn" onClick={() => setLive(false)} title="Pause live mode" aria-label="Pause live mode">
  <Square size={14} fill="currentColor" />
  </button>
