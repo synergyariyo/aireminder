@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 
-/** Show a colorful New Year celebration until 3 January 2027. */
 export function isNewYearWindow(): boolean {
  const now = new Date();
  const start = new Date('2027-01-01T00:00:00');
@@ -34,6 +33,13 @@ export function NewYearBurst() {
  />
  ))}
  <div className="ny-banner">🎉 Happy New Year 2027! 🎉</div>
+ <button
+ className="ny-pause"
+ onClick={() => setShow(false)}
+ aria-label="Pause New Year animation"
+ >
+ Pause
+ </button>
  </div>
  );
 }

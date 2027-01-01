@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowRight, Check, ChevronLeft, Menu, Moon, Play, Sparkles, Star, Sun, Target } from 'lucide-react';
 import { useStore } from '../../store';
 import { AILogo } from '../Logo';
+import { NewYearBurst } from '../NewYear';
 import {
  getRecoveryQuestion,
  loginWithCode,
@@ -779,6 +780,8 @@ export function AuthPage({ mode, go }: { mode: 'login' | 'signup'; go: (r: SiteR
 
 export function Site({ route, go }: { route: SiteRoute; go: (r: SiteRoute) => void }) {
  return (
+ <>
+ <NewYearBurst />
  <SiteShell route={route} go={go}>
  {route === 'home' && <Home go={go} />}
  {route === 'about' && <About go={go} />}
@@ -788,6 +791,7 @@ export function Site({ route, go }: { route: SiteRoute; go: (r: SiteRoute) => vo
  {route === 'news' && <News go={go} />}
  {route === 'support' && <Support />}
  </SiteShell>
+ </>
  );
 }
 

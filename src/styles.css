@@ -4372,3 +4372,4 @@ html, body, #root { padding-top: env(safe-area-inset-top); }
 .ny-banner { position: absolute; top: 12%; left: 50%; transform: translateX(-50%); font-size: 2rem; font-weight: 700; color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,.4); animation: ny-pop 1s ease-out; }
 @keyframes ny-fall { 0% { transform: translateY(0) rotate(0deg); opacity: 1; } 100% { transform: translateY(110vh) rotate(720deg); opacity: 0; } }
 @keyframes ny-pop { 0% { transform: translateX(-50%) scale(0.6); opacity: 0; } 100% { transform: translateX(-50%) scale(1); opacity: 1; } }
+.ny-pause { position: absolute; bottom: 20px; right: 20px; pointer-events: auto; background: rgba(0,0,0,.5); color: #fff; border: 0; border-radius: 999px; padding: 6px 14px; cursor: pointer; }
