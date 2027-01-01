@@ -4362,3 +4362,6 @@ body {
 .site-foot-credit { margin-top: 6px; }
 .site-foot-credit a { color: var(--primary); text-decoration: none; }
 .site-foot-credit a:hover { text-decoration: underline; }
+
+/* Keep content below the Android status bar */
+html, body, #root { padding-top: env(safe-area-inset-top); }
