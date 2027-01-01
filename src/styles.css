@@ -4365,3 +4365,10 @@ body {
 
 /* Keep content below the Android status bar */
 html, body, #root { padding-top: env(safe-area-inset-top); }
+
+/* New Year burst */
+.ny-burst { position: fixed; inset: 0; pointer-events: none; z-index: 9999; overflow: hidden; }
+.ny-piece { position: absolute; top: -20px; width: 10px; height: 14px; border-radius: 2px; animation: ny-fall linear forwards; }
+.ny-banner { position: absolute; top: 12%; left: 50%; transform: translateX(-50%); font-size: 2rem; font-weight: 700; color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,.4); animation: ny-pop 1s ease-out; }
+@keyframes ny-fall { 0% { transform: translateY(0) rotate(0deg); opacity: 1; } 100% { transform: translateY(110vh) rotate(720deg); opacity: 0; } }
+@keyframes ny-pop { 0% { transform: translateX(-50%) scale(0.6); opacity: 0; } 100% { transform: translateX(-50%) scale(1); opacity: 1; } }

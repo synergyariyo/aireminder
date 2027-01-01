@@ -17,6 +17,7 @@ import { AuthPage, Site } from './components/site/Site';
 import { AdminPage } from './components/site/Admin';
 import { AILogo } from './components/Logo';
 import { OnboardingTour } from './components/OnboardingTour';
+import { NewYearBurst } from './components/NewYear';
 
 function Welcome({ onDone }: { onDone: (name: string) => void }) {
   const [name, setName] = useState('');
@@ -186,6 +187,7 @@ export default function App() {
       </button>
 
         <Celebration />
+ <NewYearBurst />
 
       {popup && (
         <div className="popup-card" role="dialog" aria-label="Briefing">
