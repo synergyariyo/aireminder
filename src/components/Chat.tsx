@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowUp, AudioLines, Eraser, Mic, MicOff, Paperclip, Square, VolumeX } from 'lucide-react';
+import { ArrowUp, AudioLines, Eraser, Mic, MicOff, Paperclip, Square } from 'lucide-react';
 import { AILogo } from './Logo';
 import { useStore } from '../store';
 import { isOnline } from '../lib/ai';
-import { createRecognizer, isSpeaking, onSpeakingChange, stopSpeaking, type Recognizer } from '../lib/speech';
+import { createRecognizer, type Recognizer } from '../lib/speech';
 import { fileToDoc } from '../lib/docs';
 import { cloudTranscribe, CloudError } from '../lib/cloud';
 import { autoCorrectText } from '../lib/autocorrect';
@@ -42,8 +42,6 @@ export function Chat() {
     };
   }, []);
   const online = isOnline(state.settings) && netUp;
- const [speaking, setSpeaking] = useState(() => (typeof window === 'undefined' ? false : isSpeaking()));
- useEffect(() => onSpeakingChange(setSpeaking), []);
   const offlineLabel = state.settings.offlineMode ? 'Offline mode' : netUp ? 'Offline help' : 'Offline · no internet';
   const name = state.settings.name.trim();
 
@@ -182,11 +180,7 @@ export function Chat() {
             <span className="dot" />
             {online ? `Online · ${state.settings.model}` : offlineLabel}
           </span>
-          {speaking && (
-            <button className="btn btn-ghost" onClick={stopSpeaking} title="Stop the voice">
-              <VolumeX size={16} /> Stop voice
-            </button>
-          )}
+          
           <button className="icon-btn" onClick={clearChat} disabled={!state.messages.length} title="Clear chat" aria-label="Clear chat">
             <Eraser size={17} />
           </button>

@@ -98,16 +98,6 @@ export function LiveOverlay({ onMinimize }: { onMinimize?: () => void }) {
  // eslint-disable-next-line react-hooks/exhaustive-deps
  }, []);
 
- // Solid echo guard: close the microphone while the AI voice plays, and open it again when it ends.
- useEffect(() => {
- if (!supported) return;
- if (speaking) {
- recRef.current?.stop();
- return;
- }
- const timer = window.setTimeout(() => recRef.current?.start(), 650);
- return () => window.clearTimeout(timer);
- }, [speaking, supported]);
 
  // Background audio service: play a silent looping tone and register a Media Session.
  // This tells the phone and desktop that this tab plays audio, so the system
