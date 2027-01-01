@@ -150,7 +150,23 @@ export async function onRequestGet(context) {
  } catch {
  passwordRequests = [];
  }
- return json({ users, shared, passwordRequests, usage });
+ // Accounts waiting to be deleted for good. They stay restorable for 3 days.
+ const archived = [];
+ try {
+ const raw = await env.REMINDER_KV.get('users:archive');
+ const list = raw ? JSON.parse(raw) : [];
+ for (const rec of Array.isArray(list) ? list : []) {
+ if (!rec || !rec.email) continue;
+ archived.push({
+ email: String(rec.email),
+ deletedAt: Number(rec.deletedAt) || 0,
+ purgeAt: (Number(rec.deletedAt) || 0) + ARCHIVE_DAYS * 86400 * 1000,
+ });
+ }
+ } catch {
+ /* archive view is best-effort */
+ }
+ return json({ users, shared, passwordRequests, usage, archived });
 }
 
 // POST /api/admin -> admin actions (admin only)
@@ -380,9 +396,31 @@ export async function onRequestPost(context) {
  return json({ ok: true });
  }
 
- // action === 'deleteUser': remove an account and its stored data
- if (action === 'deleteUser') {
+ // Accounts wait in the archive for 3 days before the delete button removes them for good.
+ const ARCHIVE_DAYS = 3;
+ const ARCHIVE_KEY = 'users:archive';
+
+ async function readArchive(env) {
+ try {
+ const raw = await env.REMINDER_KV.get(ARCHIVE_KEY);
+ const list = raw ? JSON.parse(raw) : [];
+ return Array.isArray(list) ? list : [];
+ } catch {
+ return [];
+ }
+ }
+
+ // action === 'archiveUser': move an account to the archive. It can be restored for 3 days.
+ if (action === 'archiveUser') {
  if (!target) return json({ error: 'Add the user email.' }, 400);
+ const user = await getUserByEmail(env, target);
+ if (!user) return json({ error: 'No account found with this email.' }, 404);
+ const archive = await readArchive(env);
+ if (archive.some((r) => r.email === target)) return json({ error: 'This account is already in the archive.' }, 409);
+ // Sign the user out and hide the account: it leaves the user list and cannot sign in.
+ user.archivedAt = Date.now();
+ await env.REMINDER_KV.put('user:' + target, JSON.stringify(user));
+ await revokeUserSessions(env, target);
  let index = [];
  try {
  const raw = await env.REMINDER_KV.get('users:index');
@@ -390,12 +428,64 @@ export async function onRequestPost(context) {
  } catch {
  index = [];
  }
- if (!index.includes(target)) return json({ error: 'No account found with this email.' }, 404);
+ await env.REMINDER_KV.put(
+ ARCHIVE_KEY,
+ JSON.stringify([...archive, { email: target, deletedAt: Date.now() }])
+ );
+ await env.REMINDER_KV.put(
+ 'users:index',
+ JSON.stringify(index.filter((e) => e !== target))
+ );
+ return json({ ok: true });
+ }
+
+ // action === 'restoreUser': bring an archived account back.
+ if (action === 'restoreUser') {
+ if (!target) return json({ error: 'Add the user email.' }, 400);
+ const user = await getUserByEmail(env, target);
+ if (!user) return json({ error: 'No account found with this email. It may already be deleted for good.' }, 404);
+ user.archivedAt = 0;
+ await env.REMINDER_KV.put('user:' + target, JSON.stringify(user));
+ const archive = await readArchive(env);
+ await env.REMINDER_KV.put(ARCHIVE_KEY, JSON.stringify(archive.filter((r) => r.email !== target)));
+ let index = [];
+ try {
+ const raw = await env.REMINDER_KV.get('users:index');
+ index = raw ? JSON.parse(raw) : [];
+ } catch {
+ index = [];
+ }
+ if (!index.includes(target)) await env.REMINDER_KV.put('users:index', JSON.stringify([...index, target]));
+ return json({ ok: true });
+ }
+
+ // action === 'deleteUser': remove an account for good. Only allowed from the archive,
+ // and only after the account has waited ARCHIVE_DAYS days there.
+ if (action === 'deleteUser') {
+ if (!target) return json({ error: 'Add the user email.' }, 400);
+ const archive = await readArchive(env);
+ const rec = archive.find((r) => r.email === target);
+ if (!rec) return json({ error: 'Archive this account first. It stays restorable for 3 days before it is deleted for good.' }, 400);
+ if (Date.now() - (Number(rec.deletedAt) || 0) < ARCHIVE_DAYS * 86400 * 1000) {
+ const days = Math.ceil((ARCHIVE_DAYS * 86400 * 1000 - (Date.now() - (Number(rec.deletedAt) || 0))) / 86400000);
+ return json({ error: `This account can be restored for ${days} more day${days === 1 ? '' : 's'}.` }, 400);
+ }
  await env.REMINDER_KV.delete('user:' + target);
  await env.REMINDER_KV.delete(await storageKey('user:' + target));
  await env.REMINDER_KV.delete(await dataKey('user:' + target));
  await env.REMINDER_KV.delete('pwr:' + target);
  await revokeUserSessions(env, target);
+ let index = [];
+ try {
+ const raw = await env.REMINDER_KV.get('users:index');
+ index = raw ? JSON.parse(raw) : [];
+ } catch {
+ index = [];
+ }
+ await env.REMINDER_KV.put(
+ ARCHIVE_KEY,
+ JSON.stringify(archive.filter((r) => r.email !== target))
+ );
  await env.REMINDER_KV.put(
  'users:index',
  JSON.stringify(index.filter((e) => e !== target))

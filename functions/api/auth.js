@@ -144,6 +144,8 @@ async function authPost(context) {
   const badCode = { error: 'The email or code is not correct.' };
   const user = await getUserByEmail(env, email);
   if (!user) return json(badCode, 401);
+  // Accounts waiting to be deleted cannot sign in with a code either.
+  if (user.archivedAt) return json(badCode, 401);
   let lgin = null;
   try {
   const raw = await env.REMINDER_KV.get('lgin:' + email);
@@ -180,6 +182,8 @@ async function authPost(context) {
   if (password.length > 200) return json({ error: 'The email or password is not correct.' }, 401);
   const user = await getUserByEmail(env, email);
   if (!user || !user.passHash || !user.salt) return json({ error: 'The email or password is not correct.' }, 401);
+  // Accounts waiting to be deleted cannot sign in until the admin restores them.
+  if (user.archivedAt) return json({ error: 'This account is paused. Contact support to restore it.' }, 403);
   const check = await verifyUserPassword(user, password);
   if (!check.ok) return json({ error: 'The email or password is not correct.' }, 401);
    // Upgrade old password hashes to the stronger round count when the user signs in.

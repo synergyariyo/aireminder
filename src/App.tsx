@@ -179,7 +179,7 @@ export default function App() {
 
       <button
         className={`fab-live ${live ? 'is-on' : ''}`}
-        onClick={() => { if (live) setLiveMinimized(true); else setLive(true); }}
+        onClick={() => { if (live) { setLive(false); setLiveMinimized(false); } else { setLive(true); setLiveMinimized(false); } }}
         title={live ? 'Minimize live mode' : 'Start live mode'}
       >
         {live ? <Square size={14} fill="currentColor" /> : <Mic size={17} />}

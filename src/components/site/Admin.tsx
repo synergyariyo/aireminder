@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { ChevronLeft, KeyRound, Lock, MessageSquare, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
-import { adminAction, adminList, adminSupport, markSupportRead, type AdminPasswordRequest, type AdminUsage, type AdminUserRow, type SupportItem } from '../../lib/cloud';
+import { Archive, ChevronLeft, KeyRound, Lock, MessageSquare, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
+import { adminAction, adminList, adminSupport, markSupportRead, type AdminPasswordRequest, type AdminUsage, type AdminUserRow, type ArchivedRow, type SupportItem } from '../../lib/cloud';
 
 export function AdminPage({ onBack }: { onBack: () => void }) {
  const [rows, setRows] = useState<AdminUserRow[]>([]);
+ const [archived, setArchived] = useState<ArchivedRow[]>([]);
  const [requests, setRequests] = useState<AdminPasswordRequest[]>([]);
  const [codes, setCodes] = useState<Record<string, string>>({});
  const [promoCount, setPromoCount] = useState('5');
@@ -34,6 +35,7 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
  try {
  const r = await adminList();
  setRows(r.users);
+ setArchived(r.archived || []);
  setShared(r.shared);
  setRequests(r.passwordRequests);
  setUsage(r.usage);
@@ -367,7 +369,7 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
  <span>Role</span>
  <span>Own key</span>
  <span>Access help</span>
- <span>Delete</span>
+ <span>Archive</span>
  </div>
  {rows.map((u) => (
  <div className="admin-row" key={u.email}>
@@ -407,15 +409,15 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
  <span>
  <button
  className="icon-btn danger"
- title="Delete this account"
+ title="Archive this account"
  disabled={busy}
  onClick={() => {
- if (window.confirm(`Delete ${u.email} and all their data forever?`)) {
- void act({ action: 'deleteUser', email: u.email });
+ if (window.confirm(`Archive ${u.email}?\n\nThe account stops working but stays in the archive. You can restore it for 3 days. After 3 days you can delete it for good.`)) {
+ void act({ action: 'archiveUser', email: u.email });
  }
  }}
  >
- <Trash2 size={14} />
+ <Archive size={14} />
  </button>
  </span>
  </div>
@@ -423,6 +425,57 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
  {!rows.length && <p className="muted">No users yet.</p>}
  </div>
  </section>
+
+ {archived.length > 0 && (
+ <section className="card set-card">
+ <div className="set-head">
+ <span className="set-icon">
+ <Archive size={18} />
+ </span>
+ <div>
+ <h3>Archive ({archived.length})</h3>
+ <p className="muted">Archived accounts can be restored for 3 days. After that, delete them for good. They leave Cloudflare storage for good.</p>
+ </div>
+ </div>
+
+ <div className="admin-table">
+ <div className="admin-row admin-head">
+ <span>Email</span>
+ <span>Archived</span>
+ <span>Restore until</span>
+ <span>Delete for good</span>
+ </div>
+ {archived.map((a) => {
+ const hoursLeft = Math.max(0, Math.ceil((a.purgeAt - Date.now()) / 3600000));
+ const canDelete = Date.now() >= a.purgeAt;
+ return (
+ <div className="admin-row" key={a.email}>
+ <span className="admin-email">{a.email}</span>
+ <span>{new Date(a.deletedAt).toLocaleDateString()}</span>
+ <span>{canDelete ? 'Passed — can delete now' : `${hoursLeft} hour${hoursLeft === 1 ? '' : 's'} left`}</span>
+ <span className="set-actions" style={{ flexWrap: 'wrap', gap: 6 }}>
+ <button className="btn btn-ghost" disabled={busy} onClick={() => void act({ action: 'restoreUser', email: a.email })}>
+ <RefreshCw size={13} /> Restore
+ </button>
+ <button
+ className="icon-btn danger"
+ title={canDelete ? 'Delete this account for good' : 'Not yet. Wait for the 3 days to pass.'}
+ disabled={busy || !canDelete}
+ onClick={() => {
+ if (window.confirm(`Delete ${a.email} and all their data FOREVER? This cannot be undone, not even from Cloudflare.`)) {
+ void act({ action: 'deleteUser', email: a.email });
+ }
+ }}
+ >
+ <Trash2 size={14} />
+ </button>
+ </span>
+ </div>
+ );
+ })}
+ </div>
+ </section>
+ )}
  </div>
  );
 }

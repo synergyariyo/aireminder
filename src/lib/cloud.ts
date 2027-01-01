@@ -150,6 +150,12 @@ export interface AdminUserRow {
  lastLogin: number;
 }
 
+export interface ArchivedRow {
+ email: string;
+ deletedAt: number;
+ purgeAt: number;
+}
+
 export interface AdminPasswordRequest {
  email: string;
  requestedAt: number;
@@ -166,6 +172,7 @@ export interface AdminUsage {
 
 export async function adminList(): Promise<{
  users: AdminUserRow[];
+ archived?: ArchivedRow[];
  shared: { apiBaseUrl: string; hasKey: boolean; keyPreview?: string; model: string; proModel: string } | null;
  passwordRequests: AdminPasswordRequest[];
  usage: AdminUsage;
@@ -174,7 +181,8 @@ export async function adminList(): Promise<{
  const j: any = await res.json().catch(() => null);
  const u = j?.usage || {};
  return {
-  users: Array.isArray(j?.users) ? j.users : [],
+ users: Array.isArray(j?.users) ? j.users : [],
+ archived: Array.isArray(j?.archived) ? j.archived.map((a: any) => ({ email: String(a?.email || ''), deletedAt: Number(a?.deletedAt) || 0, purgeAt: Number(a?.purgeAt) || 0 })) : [],
   shared: j?.shared || null,
   passwordRequests: Array.isArray(j?.passwordRequests) ? j.passwordRequests : [],
   usage: {

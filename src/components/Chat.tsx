@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowUp, AudioLines, Eraser, Mic, MicOff, Paperclip, Square, VolumeX } from 'lucide-react';
+import { ArrowUp, AudioLines, Eraser, Paperclip, Square, VolumeX } from 'lucide-react';
 import { AILogo } from './Logo';
 import { useStore } from '../store';
 import { isOnline } from '../lib/ai';
@@ -246,10 +246,7 @@ export function Chat() {
         </div>
 
          <form className="composer" onSubmit={submit}>
- <button type="button" className={`icon-btn ${listening ? 'is-rec' : ''}`} onClick={toggleMic} title="Dictate into the text box">
- {listening ? <MicOff size={18} /> : <Mic size={18} />}
- </button>
- <button type="button" className={`icon-btn ${recording ? 'is-rec' : ''}`} onClick={() => void toggleRecording()} title={recording ? 'Stop voice note' : 'Record a voice note'}>
+  <button type="button" className={`icon-btn ${recording ? 'is-rec' : ''}`} onClick={() => void toggleRecording()} title={recording ? 'Stop voice note' : 'Record a voice note'}>
  {recording ? <Square size={16} fill="currentColor" /> : <AudioLines size={18} />}
  </button>
  <button type="button" className="icon-btn" onClick={() => fileRef.current?.click()} title="Attach a document" aria-label="Attach a document">
