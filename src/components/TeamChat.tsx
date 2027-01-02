@@ -8,6 +8,7 @@ export function TeamChat() {
  const { notify, user } = useStore();
  const [data, setData] = useState<TeamChatData>({ messages: [], online: [] });
  const [input, setInput] = useState('');
+ const [search, setSearch] = useState('');
  const seenRef = useRef<Set<string>>(new Set());
 
  useEffect(() => {
@@ -70,7 +71,12 @@ export function TeamChat() {
  <p className="muted">People online now:</p>
  </div>
  </div>
- <p className="muted">{data.online.length === 0 ? 'Nobody online right now.' : data.online.join(', ')}</p>
+ <input className="field-input" placeholder="Search a user by name or email" value={search} onChange={(e) => setSearch(e.target.value)} />
+ <p className="muted">{(() => {
+ const q = search.trim().toLowerCase();
+ const list = q ? data.online.filter((u) => u.toLowerCase().includes(q)) : data.online;
+ return list.length === 0 ? 'Nobody online right now.' : list.join(', ');
+ })()}</p>
  </div>
 
  <div className="card">
