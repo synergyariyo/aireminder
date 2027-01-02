@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Archive, ChevronLeft, KeyRound, Lock, MessageSquare, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
-import { adminAction, adminList, adminSupport, markSupportRead, type AdminPasswordRequest, type AdminUsage, type AdminUserRow, type ArchivedRow, type SupportItem } from '../../lib/cloud';
+import { adminAction, adminList, adminSupport, markSupportRead, approveReview, type AdminPasswordRequest, type AdminUsage, type AdminUserRow, type ArchivedRow, type SupportItem } from '../../lib/cloud';
 
 export function AdminPage({ onBack }: { onBack: () => void }) {
  const [rows, setRows] = useState<AdminUserRow[]>([]);
@@ -212,6 +212,25 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
  Mark as read
  </button>
  )}
+ {s.kind === 'review' && !s.approved && (
+ <button
+ className="btn btn-primary"
+ disabled={busy}
+ onClick={async () => {
+ try {
+ await approveReview(s.id);
+ await loadSupport();
+ } catch (e) {
+ setErr(e instanceof Error ? e.message : 'Could not approve this review.');
+ }
+ }}
+ >
+ Approve for live site
+ </button>
+ )}
+ {s.kind === 'review' && s.approved && (
+ <span className="status-pill is-online"><span className="dot" /> Live on site</span>
+ )}
  </li>
  ))}
  </ul>
@@ -368,6 +387,7 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
  <span>Plan</span>
  <span>Role</span>
  <span>Own key</span>
+ <span>Past edit</span>
  <span>Access help</span>
  <span>Archive</span>
  </div>
@@ -396,6 +416,16 @@ export function AdminPage({ onBack }: { onBack: () => void }) {
  </select>
  </span>
  <span>{u.hasOwnKey ? 'Yes' : 'Shared'}</span>
+ <span className="set-actions" style={{ flexWrap: 'wrap', gap: 6 }}>
+ <button
+ className={`btn btn-ghost ${u.canEditPastStreaks ? 'is-active' : ''}`}
+ title="Grant or revoke the right to edit past streak days"
+ disabled={busy}
+ onClick={() => void act({ action: 'pastStreaks', email: u.email, allow: !u.canEditPastStreaks })}
+ >
+ {u.canEditPastStreaks ? 'Granted' : 'Grant'}
+ </button>
+ </span>
  <span className="set-actions" style={{ flexWrap: 'wrap', gap: 6 }}>
  <button className="btn btn-ghost" title="Make a one-time login code (no password)" disabled={busy} onClick={() => void makeLoginCode(u.email)}>
  <KeyRound size={13} /> Code

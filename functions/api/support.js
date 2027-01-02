@@ -96,7 +96,25 @@ export async function onRequestPost(context) {
     }
   }
 
-  // New message from the public Support page.
+  if (action === 'approve') {
+ const auth = await requireAdmin(request, env);
+ if (auth.error) return json({ error: auth.error }, 403);
+ const id = String(body?.id || '').slice(0, 80);
+ if (!/^[a-z0-9-]+$/i.test(id)) return json({ error: 'Add the review id.' }, 400);
+ try {
+ const raw = await env.REMINDER_KV.get(KEY_PREFIX + id);
+ if (!raw) return json({ error: 'That message was not found.' }, 404);
+ const item = JSON.parse(raw);
+ item.approved = true;
+ item.read = true;
+ await env.REMINDER_KV.put(KEY_PREFIX + id, JSON.stringify(item));
+ return json({ ok: true });
+ } catch {
+ return json({ error: 'Cloudflare storage did not answer. Try again.' }, 500);
+ }
+ }
+
+ // New message from the public Support page.
   const limit = await rateLimit(env, 'support:' + clientIp(request), 10, 3600);
   if (!limit.ok) {
     return json({ error: 'Too many messages from this device. Wait a few minutes and try again.' }, 429, {
@@ -134,7 +152,7 @@ export async function onRequestPost(context) {
   if (!total.ok) return json({ error: 'We have many messages today. Please email us instead.' }, 429);
 
   const id = `${Date.now().toString(36)}-${randomHex(3)}`;
-  const item = { id, kind, name, email, rating, message, read: false, at: Date.now() };
+  const item = { id, kind, name, email, rating, message, read: false, approved: false, at: Date.now() };
    try {
  await env.REMINDER_KV.put(KEY_PREFIX + id, JSON.stringify(item));
  try {

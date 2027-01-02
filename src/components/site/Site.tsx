@@ -3,6 +3,7 @@ import { ArrowRight, Check, ChevronLeft, Menu, Moon, Play, Sparkles, Star, Sun, 
 import { useStore } from '../../store';
 import { AILogo } from '../Logo';
 import { NewYearBurst } from '../NewYear';
+import { Posts } from './Posts';
 import {
  getRecoveryQuestion,
  loginWithCode,
@@ -368,6 +369,10 @@ function Faq({ go }: { go: (r: SiteRoute) => void }) {
 
 function News({ go }: { go: (r: SiteRoute) => void }) {
  const items: { date: string; title: string; text: string; isNew?: boolean }[] = [
+ { date: 'January 2027', title: 'Edit past days, with an admin grant', isNew: true, text: 'Admins can grant the right to edit past streak days. When you have the right, the History page shows past days where you can mark goals as done or reopen them.' },
+ { date: 'January 2027', title: 'Leaderboard menu', isNew: true, text: 'A new Leaderboard menu shows the top 10 users by goals smashed, with free and Pro badges.' },
+ { date: 'January 2027', title: 'Team chat', isNew: true, text: 'A new Team chat tab lists messages between signed-in users. Online status shows who is here now, and new messages trigger an in-app note and a browser push.' },
+ { date: 'January 2027', title: 'Encourage others: posts', isNew: true, text: 'The home page has a feed of goal updates and images. Sign in to post, and others can cheer on your goals.' },
  { date: 'December 2026', title: '30-day streak: ₦500 cash reward', isNew: true, text: 'Reach 30 days in a row and claim ₦500 on WhatsApp. One tap opens WhatsApp with a message ready, and you attach a screenshot of your account as proof.' },
  { date: 'December 2026', title: 'Promo codes upgrade you to Premium', isNew: true, text: 'Have a promo code? Open Settings on your free account, type the code, and your account upgrades to Premium at once. Each code works once.' },
  { date: 'December 2026', title: 'Live mode now looks like Chat', isNew: true, text: 'Live mode uses the same clean layout as the Chat page. Tap the logo to stop the voice, and speak to be answered.' },
@@ -783,7 +788,7 @@ export function Site({ route, go }: { route: SiteRoute; go: (r: SiteRoute) => vo
  <>
  <NewYearBurst />
  <SiteShell route={route} go={go}>
- {route === 'home' && <Home go={go} />}
+ {route === 'home' && (<><Home go={go} /><Posts /></>)}
  {route === 'about' && <About go={go} />}
  {route === 'pricing' && <Pricing go={go} />}
  {route === 'trial' && <Trial go={go} />}

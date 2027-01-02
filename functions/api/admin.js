@@ -124,6 +124,7 @@ export async function onRequestGet(context) {
  role: u.role || 'user',
  plan: u.plan === 'pro' ? 'pro' : 'free',
  hasOwnKey: !!u.ownKey,
+ canEditPastStreaks: !!u.canEditPastStreaks,
  createdAt: u.createdAt || 0,
  lastLogin: u.lastLogin || 0,
  });
@@ -392,6 +393,16 @@ export async function onRequestPost(context) {
  const user = await getUserByEmail(env, target);
  if (!user) return json({ error: 'No account found with this email.' }, 404);
  user.ownKey = '';
+ await env.REMINDER_KV.put('user:' + target, JSON.stringify(user));
+ return json({ ok: true });
+ }
+
+ // action === 'pastStreaks': grant or revoke the right to edit past streak days.
+ if (action === 'pastStreaks') {
+ if (!target) return json({ error: 'Add the user email.' }, 400);
+ const user = await getUserByEmail(env, target);
+ if (!user) return json({ error: 'No account found with this email.' }, 404);
+ user.canEditPastStreaks = body?.allow === true;
  await env.REMINDER_KV.put('user:' + target, JSON.stringify(user));
  return json({ ok: true });
  }

@@ -163,6 +163,7 @@ interface StoreValue {
   * Returns what moved, or null when nothing changed. */
   mergeGoals: (keepId: string, removeId: string) => MergeResult | null;
   toggleCheckin: (goalId: string) => 'added' | 'removed';
+ togglePastCheckin: (goalId: string, date: string) => 'added' | 'removed';
  toggleMilestone: (goalId: string, milestoneId: string) => void;
  addMilestone: (goalId: string, title: string) => void;
  removeMilestone: (goalId: string, milestoneId: string) => void;
@@ -815,11 +816,30 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return 'removed';
       }
       apply((s) => ({ ...s, checkins: [...s.checkins, { goalId, date: today, ts: Date.now() }] }));
-      celebrateWin(stateRef.current);
-      return 'added';
-    },
-    [apply, celebrateWin]
-  );
+ celebrateWin(stateRef.current);
+ return 'added';
+ },
+ [apply, celebrateWin]
+ );
+
+ // Edit a check-in for a past day. Only allowed for users the admin granted the right.
+ const togglePastCheckin = useCallback(
+ (goalId: string, date: string): 'added' | 'removed' => {
+ const now = new Date();
+ const today = dayKey(now);
+ if (!date || date >= today) return 'removed';
+ const goal = stateRef.current.goals.find((g) => g.id === goalId);
+ if (!goal) return 'removed';
+ const existing = stateRef.current.checkins.find((c) => c.goalId === goalId && c.date === date);
+ if (existing) {
+ apply((s) => ({ ...s, checkins: s.checkins.filter((c) => c !== existing) }));
+ return 'removed';
+ }
+ apply((s) => ({ ...s, checkins: [...s.checkins, { goalId, date, ts: Date.now() }] }));
+ return 'added';
+ },
+ [apply]
+ );
 
   /* ---------------- Documents ---------------- */
 
@@ -1506,6 +1526,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     removeGoal,
     mergeGoals,
     toggleCheckin,
+    togglePastCheckin,
     toggleMilestone,
     addMilestone,
     removeMilestone,

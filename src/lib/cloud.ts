@@ -14,6 +14,7 @@ export interface AccountUser {
  role: 'admin' | 'user';
  plan: 'free' | 'pro';
  hasOwnKey: boolean;
+ canEditPastStreaks?: boolean;
  createdAt: number;
  lastLogin: number;
 }
@@ -146,6 +147,7 @@ export interface AdminUserRow {
  role: 'admin' | 'user';
  plan: 'free' | 'pro';
  hasOwnKey: boolean;
+ canEditPastStreaks?: boolean;
  createdAt: number;
  lastLogin: number;
 }
@@ -385,6 +387,117 @@ export async function loadReminderHistory(): Promise<SentReminder[]> {
  }
 }
 
+export interface LeaderboardRow {
+ rank: number;
+ name: string;
+ plan: string;
+ smashed: number;
+}
+
+/** Load the top 10 users by goals smashed. */
+export async function loadLeaderboard(): Promise<LeaderboardRow[]> {
+ try {
+ const res = await callRaw('GET', '/leaderboard');
+ if (!res.ok) return [];
+ const j: any = await res.json().catch(() => null);
+ if (!j || !Array.isArray(j.items)) return [];
+ return j.items.map((r: any) => ({
+ rank: Number(r.rank) || 0,
+ name: String(r.name || 'User'),
+ plan: String(r.plan || 'free'),
+ smashed: Number(r.smashed) || 0,
+ }));
+ } catch {
+ return [];
+ }
+}
+
+/** A post from the public feed. */
+export interface PostItem {
+ id: string;
+ title: string;
+ text: string;
+ image: string;
+ at: number;
+}
+
+/** Load the public posts. */
+export async function loadPosts(): Promise<PostItem[]> {
+ try {
+ const res = await callRaw('GET', '/posts');
+ if (!res.ok) return [];
+ const j: any = await res.json().catch(() => null);
+ if (!j || !Array.isArray(j.items)) return [];
+ return j.items.map((r: any) => ({
+ id: String(r.id || ''),
+ title: String(r.title || ''),
+ text: String(r.text || ''),
+ image: String(r.image || ''),
+ at: Number(r.at) || 0,
+ }));
+ } catch {
+ return [];
+ }
+}
+
+/** Save a new post (signed in). */
+export async function savePost(input: { title: string; text: string; image?: string }): Promise<boolean> {
+ try {
+ const res = await call('POST', '/posts', input);
+ return res.ok;
+ } catch {
+ return false;
+ }
+}
+
+/** A message in the team chat. */
+export interface TeamMessage {
+ id: string;
+ from: string;
+ text: string;
+ at: number;
+}
+
+/** Team chat data: messages plus who is online. */
+export interface TeamChatData {
+ messages: TeamMessage[];
+ online: string[];
+}
+
+/** Load the team chat: all messages and online users. */
+export async function loadTeamChat(): Promise<TeamChatData> {
+ try {
+ const res = await callRaw('GET', '/chat');
+ if (!res.ok) return { messages: [], online: [] };
+ const j: any = await res.json().catch(() => null);
+ return {
+ messages: Array.isArray(j?.messages) ? j.messages : [],
+ online: Array.isArray(j?.online) ? j.online : [],
+ };
+ } catch {
+ return { messages: [], online: [] };
+ }
+}
+
+/** Send a team chat message (signed in). */
+export async function sendTeamMessage(text: string): Promise<boolean> {
+ try {
+ const res = await call('POST', '/chat', { text });
+ return res.ok;
+ } catch {
+ return false;
+ }
+}
+
+/** Mark the current user online. */
+export async function pingOnline(): Promise<void> {
+ try {
+ await callRaw('PUT', '/chat/ping');
+ } catch {
+ /* the chat still works offline */
+ }
+}
+
 /** Save reminders the app sent (while open) to the history in Cloudflare. */
 export async function logRemindersSent(
  entries: { goalId: string; title: string; date: string; at?: number }[]
@@ -561,6 +674,7 @@ export interface SupportItem {
  rating: number;
  message: string;
  read: boolean;
+ approved?: boolean;
  at: number;
 }
 
@@ -614,6 +728,11 @@ export async function adminSupport(): Promise<{ items: SupportItem[]; unread: nu
 /** Admin only: mark one feedback or review as read. */
 export async function markSupportRead(id: string): Promise<void> {
  await call('POST', '/support', { action: 'read', id });
+}
+
+/** Admin only: approve a review so it shows on the live website. */
+export async function approveReview(id: string): Promise<void> {
+ await call('POST', '/support', { action: 'approve', id });
 }
 
 /* ---------------- Promo codes ---------------- */

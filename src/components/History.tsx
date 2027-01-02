@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { CalendarCheck, CheckCircle2, Flame, Send, Trophy } from 'lucide-react';
 import { useStore } from '../store';
+import { dayKey } from '../lib/date';
 import { loadReminderHistory, type SentReminder } from '../lib/cloud';
 import { answerStreaks, buildHistoryDays } from '../lib/history';
 
 const MAX_DAYS = 60;
 
 export function HistoryPage() {
-  const { state } = useStore();
+  const { state, user, togglePastCheckin } = useStore();
   const [sent, setSent] = useState<SentReminder[]>([]);
   const [loaded, setLoaded] = useState(false);
   const now = new Date();
@@ -31,6 +32,9 @@ export function HistoryPage() {
   const answeredCount = new Set(checkins.map((c) => `${c.goalId}|${c.date}`)).size;
   const allDays = buildHistoryDays(sent, goals, checkins, now);
   const days = allDays.slice(0, MAX_DAYS);
+ const today = dayKey(new Date());
+ const canEditPast = !!user?.canEditPastStreaks;
+ const pastDays = allDays.filter((d) => d.date < today).map((d) => d.date);
 
   return (
     <div className="page history-page">
@@ -139,7 +143,56 @@ export function HistoryPage() {
           </div>
         )}
         {allDays.length > MAX_DAYS && <p className="empty-note">Showing the last {MAX_DAYS} days.</p>}
-      </section>
-    </div>
-  );
+ </section>
+
+ {canEditPast && (
+ <section className="card">
+ <div className="card-head">
+ <div>
+ <h3>Edit past days</h3>
+ <p className="muted">You can mark any goal as done on a past day. This adds to your streak and history.</p>
+ </div>
+ </div>
+ {pastDays.length === 0 ? (
+ <p className="empty-note">No past days to edit.</p>
+ ) : (
+ <div className="hist-days">
+ {pastDays.map((date) => (
+ <div key={date} className="hist-day">
+ <div className="hist-day-head">
+ <strong>{date}</strong>
+ <span className="muted small">{date}</span>
+ </div>
+ <div className="hist-rows">
+ {state.goals.map((g) => {
+ const done = checkins.some((c) => c.goalId === g.id && c.date === date);
+ return (
+ <div key={g.id} className="hist-row">
+ <span className={`hist-icon ${done ? 'is-ok' : ''}`}>
+ {done ? <CheckCircle2 size={15} /> : <CalendarCheck size={14} />}
+ </span>
+ <span className="hist-main">
+ <span className="hist-title">{g.title}</span>
+ <span className="hist-meta">{g.timeOfDay}</span>
+ </span>
+ <label className="hist-tag">
+ <input
+ type="checkbox"
+ checked={done}
+ onChange={() => { void togglePastCheckin(g.id, date); }}
+ />
+ </label>
+ </div>
+ );
+ })}
+ </div>
+ </div>
+ ))}
+ </div>
+ )}
+ </section>
+ )}
+
+ </div>
+ );
 }

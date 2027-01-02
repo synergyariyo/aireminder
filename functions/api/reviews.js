@@ -22,6 +22,7 @@ export async function onRequestGet(context) {
         if (!raw) continue;
         const rec = JSON.parse(raw);
         if (!rec || rec.kind !== 'review') continue;
+ if (rec.approved !== true) continue;
         const message = String(rec.message || '').trim();
         if (message.length < 15) continue;
         items.push({

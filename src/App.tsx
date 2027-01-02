@@ -6,9 +6,11 @@ import { NAV_ITEMS, Sidebar } from './components/Sidebar';
 import { Dashboard } from './components/Dashboard';
 import { Goals } from './components/Goals';
 import { HistoryPage } from './components/History';
+import { LeaderboardPage } from './components/Leaderboard';
 import { RewardsPage } from './components/Rewards';
 import { Celebration } from './components/Celebration';
 import { Chat } from './components/Chat';
+import { TeamChat } from './components/TeamChat';
 import { Documents } from './components/Documents';
 import { SettingsPage } from './components/Settings';
 import { LiveOverlay } from './components/LiveOverlay';
@@ -166,8 +168,10 @@ export default function App() {
  {tab === 'dashboard' && <Dashboard onOpenChat={() => setTab('chat')} />}
  {tab === 'goals' && <Goals />}
  {tab === 'history' && <HistoryPage />}
+ {tab === 'leaderboard' && <LeaderboardPage />}
  {tab === 'rewards' && <RewardsPage />}
  {tab === 'chat' && <Chat />}
+ {tab === 'teamchat' && <TeamChat />}
  {tab === 'docs' && <Documents />}
  {tab === 'settings' && <SettingsPage onBack={() => setTab('dashboard')} />}
  {tab === 'admin' && user.role === 'admin' && <AdminPage onBack={() => setTab('dashboard')} />}
